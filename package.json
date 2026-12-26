@@ -1,0 +1,19 @@
+{
+  "name": "mopidy-youtube-search-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test",
+    "bench": "node scripts/benchmark.js",
+    "check:live": "node scripts/live-check.js"
+  },
+  "dependencies": {
+    "fastify": "5.12.10",
+    "youtubei.js": "18.3.0"
+  }
+}

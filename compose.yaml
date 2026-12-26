@@ -1,0 +1,40 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORT:-8090}:8090"
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "8090"
+      MOPIDY_URL: http://mopidy:6680
+      NODE_OPTIONS: --max-old-space-size=256
+    depends_on:
+      - mopidy
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8090/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+  mopidy:
+    build: ./mopidy
+    restart: unless-stopped
+    command: ["-o", "audio/output=alsasink device=${ALSA_DEVICE:-default}"]
+    devices:
+      - /dev/snd:/dev/snd
+    group_add:
+      - "${AUDIO_GID:-29}"
+    volumes:
+      - mopidy-data:/var/lib/mopidy
+      - "${MUSIC_DIR:-./music}:/media/music:ro"
+    mem_limit: 512m
+    cpus: 1.0
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  mopidy-data:
