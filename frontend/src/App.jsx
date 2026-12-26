@@ -56,7 +56,7 @@ export default function App() {
     const onInstalled = () => {
       setInstallPrompt(null);
       setIsStandalone(true);
-      notify('Đã cài Music Core làm ứng dụng!', 'success');
+      notify('Đã cài Pao Music làm ứng dụng!', 'success');
     };
     const media = window.matchMedia ? window.matchMedia('(display-mode: standalone)') : null;
     const onDisplayMode = event => setIsStandalone(Boolean(event.matches));
@@ -293,7 +293,7 @@ export default function App() {
         <div className="brand">
           <IconLogo size={40} className="brand-logo" />
           <div className="brand-text">
-            <h1>Music Core</h1>
+            <h1>Pao Music</h1>
             <span>Tìm kiếm YouTube &amp; phát nhạc qua loa server</span>
           </div>
         </div>
@@ -308,8 +308,8 @@ export default function App() {
               type="button"
               className="btn btn-ghost install-button"
               onClick={handleInstallClick}
-              title="Cài Music Core thành ứng dụng"
-              aria-label="Cài Music Core thành ứng dụng"
+              title="Cài Pao Music thành ứng dụng"
+              aria-label="Cài Pao Music thành ứng dụng"
             >
               <IconDownload size={17} />
               <span className="install-label">Cài ứng dụng</span>

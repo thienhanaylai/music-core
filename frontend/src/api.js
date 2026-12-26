@@ -23,7 +23,7 @@ export async function api(path, { method = 'GET', body, signal } = {}) {
     response = await fetch('/api/v1' + path, options);
   } catch (error) {
     if (error?.name === 'AbortError') throw error;
-    throw new ApiError('Không kết nối được tới máy chủ Music Core.', 0, 'NETWORK');
+    throw new ApiError('Không kết nối được tới máy chủ Pao Music.', 0, 'NETWORK');
   }
   let data = null;
   try {

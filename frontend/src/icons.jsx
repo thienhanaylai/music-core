@@ -14,7 +14,7 @@ export const IconLogo = (props) => (
       </linearGradient>
     </defs>
     <rect width="64" height="64" rx="16" fill="#0d1622" />
-    <path d="M26 43.5a7 7 0 1 1-4-6.3V20.2l22-4.7v22.8a7 7 0 1 1-4-6.3V22.4l-14 3z" fill="url(#mc-logo-g)" />
+    <path d="M22 50V14h12.5a10.5 10.5 0 0 1 0 21H22" fill="none" stroke="url(#mc-logo-g)" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
   </Svg>
 );
 

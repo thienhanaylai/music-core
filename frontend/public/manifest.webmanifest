@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Music Core - Nhạc YouTube & Thư viện local",
-  "short_name": "Music Core",
-  "description": "Tìm nhạc YouTube Music và phát trực tiếp qua loa server, quản lý hàng đợi và thư viện local.",
+  "name": "Pao Music - Nhạc YouTube & Thư viện local",
+  "short_name": "Pao Music",
+  "description": "Pao Music - tìm nhạc YouTube Music và phát trực tiếp qua loa server, quản lý hàng đợi và thư viện local.",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "/?view=recommend",

@@ -1,4 +1,4 @@
-const CACHE = 'music-core-shell-v1';
+const CACHE = 'pao-music-shell-v2';
 const CORE_ASSETS = [
   '/',
   '/manifest.webmanifest',

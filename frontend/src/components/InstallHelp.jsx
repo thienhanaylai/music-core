@@ -17,7 +17,7 @@ export default function InstallHelp({ onClose, onInstall, canInstall }) {
         <div className="install-header">
           <IconLogo size={52} />
           <div>
-            <h2 id="install-title">Cài Music Core thành ứng dụng</h2>
+            <h2 id="install-title">Cài Pao Music thành ứng dụng</h2>
             <p>Mở nhanh từ màn hình chính, giao diện toàn màn hình như app.</p>
           </div>
         </div>
@@ -47,13 +47,13 @@ export default function InstallHelp({ onClose, onInstall, canInstall }) {
             <div className="install-step-icon"><IconDownload size={19} /></div>
             <div>
               <strong>Máy tính (Chrome / Edge)</strong>
-              <p>Bấm biểu tượng cài đặt trên thanh địa chỉ hoặc menu trình duyệt → <strong>Cài đặt Music Core</strong>.</p>
+              <p>Bấm biểu tượng cài đặt trên thanh địa chỉ hoặc menu trình duyệt → <strong>Cài đặt Pao Music</strong>.</p>
             </div>
           </div>
         </div>
 
         <div className="install-tips">
-          <p><IconSpark size={15} /> <strong>Lối tắt:</strong> sau khi thêm, nhấn giữ icon Music Core trên màn hình chính để mở nhanh <strong>Đề xuất</strong>, <strong>Khám phá</strong>, <strong>Thư viện</strong> hoặc <strong>Hàng đợi</strong>.</p>
+          <p><IconSpark size={15} /> <strong>Lối tắt:</strong> sau khi thêm, nhấn giữ icon Pao Music trên màn hình chính để mở nhanh <strong>Đề xuất</strong>, <strong>Khám phá</strong>, <strong>Thư viện</strong> hoặc <strong>Hàng đợi</strong>.</p>
           <p>Muốn nghe nhạc? Mở app, tìm bài và bấm <strong>Phát ngay</strong> — âm thanh phát ra loa gắn với server.</p>
         </div>
       </section>
