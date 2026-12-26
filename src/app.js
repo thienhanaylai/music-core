@@ -114,10 +114,10 @@ export function createApp({ config, search, mopidy, eq, events, logger = false }
     const start = performance.now();
     const result = await search.recommendations();
     const elapsedMs = Number((performance.now() - start).toFixed(3));
-    const auth = search.authStatus();
     reply.header('X-Cache', result.cache);
     reply.header('Server-Timing', `recommendations;dur=${elapsedMs}`);
-    return { ...result, personalized: Boolean(auth.connected), elapsedMs };
+    const personalized = result.sections.some(section => section.source === 'personal');
+    return { ...result, personalized, elapsedMs };
   });
 
   app.get('/api/v1/metrics', async () => ({

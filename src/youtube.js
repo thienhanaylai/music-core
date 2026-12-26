@@ -552,7 +552,7 @@ export class YoutubeMetadataProvider {
     let lastError = null;
     if (!this._isSearchBlocked()) {
       try {
-        const yt = await this.client();
+        const yt = await this.publicClient();
         const result = await yt.music.search(query, { type: 'song' });
         const items = normalizeMusicResults(result, limit);
         if (items.length > 0) {
@@ -627,10 +627,12 @@ export class YoutubeMetadataProvider {
 
   async suggest(query, limit) {
     try {
-      const yt = await this.client();
+      // Always use the anonymous YouTube session: OAuth device tokens are TV-client
+      // scoped and YouTube rejects WEB_REMIX/WEB requests that carry them (HTTP 400).
+      const yt = await this.publicClient();
       return normalizeSuggestions(await yt.music.getSearchSuggestions(query), limit);
     } catch (error) {
-      if (error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.cause?.name === 'TimeoutError' || error?.cause?.name === 'AbortError') {
+      if (isTimeoutError(error)) {
         throw new AppError(504, 'YOUTUBE_TIMEOUT', 'YouTube suggestions timed out');
       }
       throw error;
@@ -638,10 +640,9 @@ export class YoutubeMetadataProvider {
   }
 
   async recommendations(limitPerSection = 25) {
-    const buckets = { personal: [], interest: [], explore: [], home: [] };
+    const buckets = { interest: [], explore: [], home: [] };
     const seenTitles = new Set();
     const failures = [];
-    let signedIn = false;
 
     const addFeedSections = (result, source) => {
       for (const shelf of result?.sections ?? []) {
@@ -690,34 +691,15 @@ export class YoutubeMetadataProvider {
       }
     });
 
-    let primary = null;
     try {
-      primary = await this.client();
-      signedIn = Boolean(primary.session?.logged_in);
-      await collectFeeds(primary, signedIn ? ['personal', 'explore'] : ['explore', 'home']);
+      // Always use the anonymous session here. OAuth device-code credentials are scoped
+      // to the YouTube TV client; sending them to WEB_REMIX makes YouTube answer HTTP 400
+      // ("invalid argument") and breaks every public Music feed too.
+      const yt = await this.publicClient();
+      await collectFeeds(yt, ['explore', 'home']);
     } catch (error) {
       failures.push(error);
       console.warn(`[youtube] recommendation client failed: ${describeError(error)}`);
-    }
-
-    // If the signed-in Music home feed fails, fall back to the public explore/home feeds
-    // instead of failing the whole recommendations request.
-    if (signedIn && buckets.personal.length === 0 && buckets.explore.length === 0) {
-      try {
-        const anonymous = await this.publicClient();
-        await collectFeeds(anonymous, ['explore', 'home']);
-      } catch (error) {
-        failures.push(error);
-        console.warn(`[youtube] anonymous feed fallback failed: ${describeError(error)}`);
-      }
-    } else if (!primary) {
-      try {
-        const anonymous = await this.publicClient();
-        await collectFeeds(anonymous, ['explore', 'home']);
-      } catch (error) {
-        failures.push(error);
-        console.warn(`[youtube] anonymous client failed: ${describeError(error)}`);
-      }
     }
 
     const topicResults = await topicsPromise;
@@ -736,10 +718,7 @@ export class YoutubeMetadataProvider {
       });
     }
 
-    const sections = signedIn && buckets.personal.length > 0
-      ? [...buckets.personal, ...buckets.interest, ...buckets.explore, ...buckets.home]
-      : [...buckets.interest, ...buckets.explore, ...buckets.home];
-
+    const sections = [...buckets.interest, ...buckets.explore, ...buckets.home];
     if (sections.length === 0) {
       console.warn('[youtube] all recommendation sources failed: ' + failures.map(describeError).join(' | '));
       if (failures.some(isTimeoutError)) {

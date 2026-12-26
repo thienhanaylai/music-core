@@ -85,6 +85,32 @@ test('search continuation normalization keeps song/video entries', () => {
   assert.equal(items[1].durationSeconds, 242);
 });
 
+test('provider uses anonymous session for search, suggest and feeds when Gmail session exists', async () => {
+  let clientCalled = false;
+  const provider = new YoutubeMetadataProvider({ lang: 'vi', region: 'VN', timeout: 1000, authFile: '' });
+  provider.client = async () => { clientCalled = true; throw new Error('signed-in WEB request 400'); };
+  const song = { item_type: 'song', id: 'abcdefghijk', title: 'Song', artists: [{ name: 'A' }], duration: { seconds: 60 }, thumbnails: [{ url: 'https://example.com/t.jpg' }] };
+  const feedItem = { item_type: 'video', id: 'lmnopqrstuv', title: 'Feed', author: { name: 'B' }, duration: { text: '3:00' } };
+  provider.publicClient = async () => ({
+    music: {
+      search: async () => ({ contents: [{ contents: [song] }], has_continuation: false }),
+      getSearchSuggestions: async () => [{ contents: [{ suggestion: 'lofi chill' }] }],
+      getExplore: async () => ({ sections: [{ header: { title: { toString: () => 'Thịnh hành' } }, contents: [feedItem] }] }),
+      getHomeFeed: async () => ({ sections: [] })
+    }
+  });
+  provider._htmlTopicItems = async topic => [{ id: 'lmnopqrstuv', title: topic.title, artists: ['X'], album: null, durationSeconds: 120, thumbnail: null, url: 'https://www.youtube.com/watch?v=lmnopqrstuv', playback: 'youtube' }];
+  const page = await provider.searchPage('lofi', 20, null);
+  assert.equal(page.items.length, 1);
+  assert.equal(page.items[0].title, 'Song');
+  assert.equal(page.hasMore, false);
+  assert.deepEqual(await provider.suggest('lofi', 5), ['lofi chill']);
+  const sections = await provider.recommendations(25);
+  assert.ok(sections.some(section => section.source === 'explore'));
+  assert.ok(sections.some(section => section.source === 'interest'));
+  assert.equal(clientCalled, false);
+});
+
 test('HTML search fallback extracts video results from ytInitialData', () => {
   const payload = {
     contents: {
