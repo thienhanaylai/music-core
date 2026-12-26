@@ -79,8 +79,8 @@ export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev,
               {track ? trackArtists(track) : 'Chọn một bài trong Thư viện local để bắt đầu'}
             </span>
           </span>
+          <span className={`state-pill state-pill--${state}`}>{stateLabel}</span>
         </button>
-        <span className={`state-pill state-pill--${state}`}>{stateLabel}</span>
       </div>
 
       <div className="player-controls">
