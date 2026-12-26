@@ -557,6 +557,7 @@ export default function App() {
               onBack={() => setDetailTrack(null)}
               onPlayNow={handlePlayNow}
               onAddToQueue={handleAddToQueue}
+              onSeek={handleSeek}
               notify={notify}
             />
           ) : (

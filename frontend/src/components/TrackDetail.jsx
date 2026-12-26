@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { copyText, formatClock, mediaUri } from '../utils';
+import { copyText, formatClock, formatMs, mediaUri, trackDurationMs } from '../utils';
 import {
   IconArrowLeft, IconPlay, IconPlus, IconCopy, IconCheck, IconMusic, IconDisc, IconYoutube, IconSoundCloud
 } from '../icons.jsx';
@@ -10,10 +10,12 @@ function SourcePill({ source }) {
   return <span className="source-pill source-pill--youtube"><IconYoutube size={13} /> YouTube</span>;
 }
 
-export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQueue, notify }) {
+export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQueue, onSeek, notify }) {
   const [busy, setBusy] = useState('');
   const [copied, setCopied] = useState(false);
   const [coverBroken, setCoverBroken] = useState(false);
+  const [seeking, setSeeking] = useState(false);
+  const [seekValue, setSeekValue] = useState(0);
 
   const uri = track?.uri || (track ? mediaUri(track) : '');
   const title = track?.title || track?.name || 'Không rõ tên bài';
@@ -36,17 +38,42 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
   const isCurrent = Boolean(uri && player?.track?.uri === uri);
   const spinning = isCurrent && player?.state === 'playing';
 
+  const playerDurationMs = isCurrent ? trackDurationMs(player?.track) : 0;
+  const durationMs = Number.isFinite(durationSeconds) && durationSeconds > 0
+    ? Math.round(durationSeconds * 1000)
+    : playerDurationMs;
+  const rawPositionMs = isCurrent && Number.isFinite(player?.positionMs) ? player.positionMs : 0;
+  const positionMs = Math.min(Math.max(rawPositionMs, 0), Math.max(durationMs, 0));
+  const timelineEnabled = Boolean(isCurrent && durationMs > 0 && player?.state !== 'stopped' && typeof onSeek === 'function');
+  const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (seekValue / durationMs) * 100)) : 0;
+  const timelineValue = timelineEnabled ? seekValue : 0;
+  const timelineStartLabel = timelineEnabled ? formatClock(seekValue / 1000) : formatClock(positionMs / 1000);
+  const timelineEndLabel = durationMs > 0
+    ? formatMs(durationMs)
+    : (track?.isLive ? 'Livestream' : '—');
+
   useEffect(() => {
     setBusy('');
     setCopied(false);
     setCoverBroken(false);
+    setSeeking(false);
   }, [track?.id, track?.uri, track?.title]);
+
+  useEffect(() => {
+    if (!seeking) setSeekValue(positionMs);
+  }, [positionMs, durationMs, seeking]);
 
   useEffect(() => {
     const onKeyDown = event => { if (event.key === 'Escape') onBack?.(); };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onBack]);
+
+  function commitSeek(value = seekValue) {
+    setSeeking(false);
+    if (!timelineEnabled) return;
+    onSeek?.(Math.round(Number(value) || 0));
+  }
 
   async function handlePlay() {
     if (!uri || busy) return;
@@ -143,6 +170,33 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
                   {copied ? <IconCheck size={18} /> : <IconCopy size={18} />}
                 </button>
               )}
+            </div>
+
+            <div className={`track-detail-timeline ${timelineEnabled ? 'is-enabled' : ''}`}>
+              <span className="track-detail-time">{timelineStartLabel}</span>
+              <input
+                type="range"
+                className="range track-detail-range"
+                min="0"
+                max={durationMs || 0}
+                step="1000"
+                value={timelineValue}
+                disabled={!timelineEnabled}
+                aria-label="Tiến độ bài hát"
+                title={timelineEnabled ? 'Kéo để tua bài hát' : 'Bấm Phát ngay để tua bài hát'}
+                style={{ '--pct': `${progressPct}%` }}
+                onPointerDown={() => setSeeking(true)}
+                onPointerUp={event => commitSeek(event.currentTarget.value)}
+                onTouchStart={() => setSeeking(true)}
+                onTouchEnd={event => commitSeek(event.currentTarget.value)}
+                onKeyUp={event => commitSeek(event.currentTarget.value)}
+                onBlur={() => { if (seeking) commitSeek(); }}
+                onChange={event => {
+                  setSeeking(true);
+                  setSeekValue(Number(event.target.value));
+                }}
+              />
+              <span className="track-detail-time track-detail-time--right">{timelineEndLabel}</span>
             </div>
           </div>
         </div>

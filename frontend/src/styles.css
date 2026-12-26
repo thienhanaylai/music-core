@@ -4187,6 +4187,66 @@ code {
   margin-top: 10px;
 }
 
+.track-detail-timeline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+  padding: 8px 14px;
+  background: rgba(6, 12, 18, 0.5);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+}
+
+.track-detail-timeline .range {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+}
+
+.track-detail-timeline .range::-webkit-slider-runnable-track {
+  height: 6px;
+}
+
+.track-detail-timeline .range::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  margin-top: -5px;
+}
+
+.track-detail-timeline .range::-moz-range-track,
+.track-detail-timeline .range::-moz-range-progress {
+  height: 6px;
+}
+
+.track-detail-timeline .range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+}
+
+.track-detail-timeline.is-enabled .range::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(47, 243, 181, 0.16), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.track-detail-time {
+  flex: 0 0 auto;
+  min-width: 38px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.track-detail-time--right {
+  min-width: 46px;
+  text-align: right;
+}
+
+.track-detail-timeline.is-enabled .track-detail-time {
+  color: var(--text-2);
+}
+
 .track-detail-copy {
   width: 44px;
   height: 44px;
@@ -4234,5 +4294,23 @@ code {
 
   .track-detail-info h1 {
     font-size: clamp(1.4rem, 7vw, 1.9rem);
+  }
+
+  .track-detail-timeline {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .track-detail-timeline .range {
+    height: 28px;
+  }
+
+  .track-detail-time {
+    min-width: 36px;
+    font-size: 0.74rem;
+  }
+
+  .track-detail-time--right {
+    min-width: 44px;
   }
 }
