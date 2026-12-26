@@ -5,7 +5,11 @@ import { SearchService } from '../src/search-service.js';
 import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
+import { HistoryStore } from '../src/history.js';
 import { createServer } from 'node:http';
+import { unlinkSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 const config = { maxEntries: 4, searchTtl: 1000, suggestTtl: 100, concurrency: 2 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sampleUri = 'local:track:music%20sample.wav';
@@ -227,7 +231,8 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     status: async () => ({ available: true, bands: [...eqBands], min: -12, max: 12, frequencies: [29,59,119,237,474,947,1889,3770,7523,15011] }),
     setBands: async bands => { eqBands.splice(0, eqBands.length, ...bands); return eq.status(); }
   };
-  const app = createApp({config,search,mopidy,eq});
+  const history = new HistoryStore('');
+  const app = createApp({config,search,mopidy,eq,history});
   t.after(() => app.close());
   assert.equal((await app.inject('/healthz')).statusCode,200);
   const request = url => app.inject(url);
@@ -280,6 +285,17 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.deepEqual(eqUpdate.json().bands,[1,2,3,4,5,6,7,8,9,10]);
   assert.equal((await write('PUT','/api/v1/player/eq',{bands:[1,2]})).statusCode,400);
   assert.equal((await write('PUT','/api/v1/player/eq',{bands:[...Array(9).fill(0),13]})).statusCode,400);
+  const historyRes = await request('/api/v1/history');
+  assert.equal(historyRes.statusCode,200);
+  assert.ok(historyRes.json().searches.some(item => item.query === 'abc'));
+  assert.equal(history.snapshot().searches.filter(item => item.query === 'abc').length,1);
+  const played = await write('POST','/api/v1/history/played',{uri:'youtube:video:abcdefghijk',title:'Trending song',artists:['A'],durationSeconds:123});
+  assert.equal(played.statusCode,200);
+  assert.equal(played.json().played[0].uri,'youtube:video:abcdefghijk');
+  assert.equal(played.json().played[0].source,'youtube');
+  assert.equal(played.json().played[0].thumbnail,'https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
+  assert.equal((await write('DELETE','/api/v1/history/played')).json().played.length,0);
+  assert.equal((await write('DELETE','/api/v1/history/search')).json().searches.length,0);
 });
 
 test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => {
@@ -294,6 +310,31 @@ test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => 
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const client=new MopidyClient('http://127.0.0.1:'+server.address().port);
   assert.equal(await client.rpc('core.get_version'),'core.get_version');
+});
+
+test('history store persists searches and played tracks with dedupe', async t => {
+  const file = path.join(os.tmpdir(), `pao-history-${Date.now()}-${Math.random().toString(16).slice(2)}.json`);
+  t.after(() => { try { unlinkSync(file); } catch { /* ignore */ } });
+  const store = new HistoryStore(file);
+  await store.addSearch(' lofi  chill ');
+  await store.addSearch('LOFI CHILL');
+  assert.equal(store.snapshot().searches.length, 1);
+  assert.equal(store.snapshot().searches[0].query, 'lofi chill');
+  await store.addPlayed({ uri: 'local:track:music%20sample.wav', name: 'Local sample', artists: [{ name: 'Artist A' }], length: 125000 });
+  await store.addPlayed({ uri: 'youtube:video:abcdefghijk', name: 'YT sample', artists: [{ name: 'Artist B' }], durationSeconds: 200 });
+  let snap = store.snapshot();
+  assert.equal(snap.played.length, 2);
+  assert.equal(snap.played[0].source, 'youtube');
+  assert.equal(snap.played[0].thumbnail, 'https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
+  assert.equal(snap.played[1].source, 'local');
+  assert.equal(snap.played[1].durationSeconds, 125);
+  const loaded = new HistoryStore(file);
+  snap = loaded.snapshot();
+  assert.equal(snap.searches[0].query, 'lofi chill');
+  assert.equal(snap.played.length, 2);
+  assert.deepEqual(snap.played[0].artists, ['Artist B']);
+  assert.equal((await loaded.clearPlayed()).played.length, 0);
+  assert.equal((await loaded.clearSearches()).searches.length, 0);
 });
 
 test('Mopidy equalizer HTTP client reads and updates 10 bands', async t => {

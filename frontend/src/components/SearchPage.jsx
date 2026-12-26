@@ -26,7 +26,7 @@ function YoutubeCover({ item }) {
   );
 }
 
-export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequest }) {
+export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequest, onSearched }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -83,6 +83,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
       setCache(data?.cache || '');
       setElapsedMs(data?.elapsedMs ?? null);
       setSearchedQuery(term);
+      onSearched?.(term);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       setItems([]);

@@ -15,6 +15,7 @@ export function loadConfig() {
     lang: process.env.YOUTUBE_LANG ?? 'vi',
     region: process.env.YOUTUBE_REGION ?? 'VN',
     authFile: process.env.YOUTUBE_AUTH_FILE ?? '/data/youtube-auth.json',
+    historyFile: process.env.HISTORY_FILE ?? '/data/history.json',
     searchTtl: int('SEARCH_CACHE_TTL_MS', 600000, 1000, 86400000),
     suggestTtl: int('SUGGEST_CACHE_TTL_MS', 120000, 1000, 3600000),
     recommendTtl: int('RECOMMEND_CACHE_TTL_MS', 900000, 30000, 86400000),

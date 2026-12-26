@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
-import { IconSearch, IconClose, IconSpark } from '../icons.jsx';
+import { IconSearch, IconClose, IconSpark, IconHistory } from '../icons.jsx';
 
 const quickSuggestions = () => QUICK_SEARCHES.map(item => ({
   label: item.label,
@@ -9,7 +9,23 @@ const quickSuggestions = () => QUICK_SEARCHES.map(item => ({
   type: 'quick'
 }));
 
-export default function HeaderSearch({ onSearch }) {
+function recentQueries(searchHistory = []) {
+  const seen = new Set();
+  const list = [];
+  for (const entry of Array.isArray(searchHistory) ? searchHistory : []) {
+    const query = typeof entry === 'string' ? entry : entry?.query;
+    const clean = String(query ?? '').trim();
+    if (clean.length < 2) continue;
+    const key = clean.toLocaleLowerCase('vi');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(clean);
+    if (list.length >= 6) break;
+  }
+  return list;
+}
+
+export default function HeaderSearch({ onSearch, searchHistory = [] }) {
   const [query, setQuery] = useState('');
   const [items, setItems] = useState([]);
   const [open, setOpen] = useState(false);
@@ -18,6 +34,18 @@ export default function HeaderSearch({ onSearch }) {
   const abortRef = useRef(null);
   const blurRef = useRef(null);
   const inputRef = useRef(null);
+
+  const historyItems = () => recentQueries(searchHistory).map(query => ({
+    label: query,
+    value: query,
+    type: 'history'
+  }));
+
+  useEffect(() => {
+    if (!open || query.trim()) return;
+    setItems([...historyItems(), ...quickSuggestions()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchHistory, open, query]);
 
   useEffect(() => () => {
     clearTimeout(timerRef.current);
@@ -32,7 +60,7 @@ export default function HeaderSearch({ onSearch }) {
     abortRef.current?.abort();
     const term = value.trim();
     if (!term) {
-      setItems(quickSuggestions());
+      setItems([...historyItems(), ...quickSuggestions()]);
       setOpen(true);
       return;
     }
@@ -41,9 +69,15 @@ export default function HeaderSearch({ onSearch }) {
       setOpen(false);
       return;
     }
-    const local = matchCuratedSuggestions(term, 5).map(s => ({ label: s, value: s, type: 'local' }));
-    setItems(local);
-    setOpen(local.length > 0);
+    const normalized = term.toLocaleLowerCase('vi');
+    const matchedHistory = recentQueries(searchHistory)
+      .filter(item => item.toLocaleLowerCase('vi').includes(normalized))
+      .map(s => ({ label: s, value: s, type: 'history' }));
+    const local = matchCuratedSuggestions(term, 5)
+      .filter(s => !matchedHistory.some(item => item.value.toLocaleLowerCase('vi') === s.toLocaleLowerCase('vi')))
+      .map(s => ({ label: s, value: s, type: 'local' }));
+    setItems([...matchedHistory, ...local]);
+    setOpen(matchedHistory.length + local.length > 0);
     timerRef.current = setTimeout(async () => {
       const controller = new AbortController();
       abortRef.current = controller;
@@ -55,7 +89,7 @@ export default function HeaderSearch({ onSearch }) {
           ? data.items.map(s => ({ label: s, value: s, type: 'upstream' }))
           : [];
         const seen = new Set();
-        const merged = [...local, ...upstream].filter(item => {
+        const merged = [...matchedHistory, ...local, ...upstream].filter(item => {
           const key = item.value.toLocaleLowerCase('vi');
           if (seen.has(key)) return false;
           seen.add(key);
@@ -65,8 +99,8 @@ export default function HeaderSearch({ onSearch }) {
         setOpen(merged.length > 0);
       } catch (err) {
         if (err?.name !== 'AbortError') {
-          setItems(local);
-          setOpen(local.length > 0);
+          setItems([...matchedHistory, ...local]);
+          setOpen(matchedHistory.length + local.length > 0);
         }
       }
     }, 280);
@@ -112,7 +146,7 @@ export default function HeaderSearch({ onSearch }) {
   function handleFocus() {
     clearTimeout(blurRef.current);
     if (!query.trim()) {
-      setItems(quickSuggestions());
+      setItems([...historyItems(), ...quickSuggestions()]);
       setOpen(true);
     } else if (items.length > 0) {
       setOpen(true);
@@ -153,23 +187,34 @@ export default function HeaderSearch({ onSearch }) {
         )}
         {open && items.length > 0 && (
           <ul className="header-search-suggestions" role="listbox" aria-label="Đề xuất tìm kiếm">
-            {!query.trim() && <li className="suggestion-heading">Gợi ý nhanh theo gu nhạc của bạn</li>}
-            {items.map((item, index) => (
-              <li key={`${item.type}-${item.value}`}>
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={activeIndex === index}
-                  className={activeIndex === index ? 'is-active' : ''}
-                  onMouseDown={event => event.preventDefault()}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onClick={() => choose(item)}
-                >
-                  {item.type === 'quick' ? <IconSpark size={15} /> : <IconSearch size={15} />}
-                  <span>{item.label}</span>
-                </button>
-              </li>
-            ))}
+            {items.map((item, index) => {
+              const previousType = index > 0 ? items[index - 1].type : null;
+              const showGroup = !query.trim() && item.type !== previousType
+                && (item.type === 'history' || item.type === 'quick');
+              return (
+                <Fragment key={`${item.type}-${item.value}`}>
+                  {showGroup && (
+                    <li className="suggestion-heading">
+                      {item.type === 'history' ? 'Tìm kiếm gần đây' : 'Gợi ý nhanh theo gu nhạc của bạn'}
+                    </li>
+                  )}
+                  <li>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected={activeIndex === index}
+                      className={activeIndex === index ? 'is-active' : ''}
+                      onMouseDown={event => event.preventDefault()}
+                      onMouseEnter={() => setActiveIndex(index)}
+                      onClick={() => choose(item)}
+                    >
+                      {item.type === 'history' ? <IconHistory size={15} /> : item.type === 'quick' ? <IconSpark size={15} /> : <IconSearch size={15} />}
+                      <span>{item.label}</span>
+                    </button>
+                  </li>
+                </Fragment>
+              );
+            })}
           </ul>
         )}
       </div>

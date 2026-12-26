@@ -12,6 +12,7 @@ services:
       MOPIDY_EQ_URL: http://mopidy:6681
       NODE_OPTIONS: --max-old-space-size=256
       YOUTUBE_AUTH_FILE: /data/youtube-auth.json
+      HISTORY_FILE: /data/history.json
     volumes:
       - api-data:/data
     depends_on:

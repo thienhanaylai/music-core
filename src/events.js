@@ -8,10 +8,11 @@ const ALLOWED = new Set([
 
 // One shared upstream WebSocket, bounded downstream SSE connections.
 export class EventHub {
-  constructor(mopidyUrl, maxClients = 8) {
+  constructor(mopidyUrl, maxClients = 8, onEvent = null) {
     this.url = new URL('/mopidy/ws', mopidyUrl);
     this.url.protocol = this.url.protocol === 'https:' ? 'wss:' : 'ws:';
     this.maxClients = maxClients;
+    this.onEvent = onEvent;
     this.clients = new Set();
     this.socket = null;
     this.retry = null;
@@ -30,7 +31,14 @@ export class EventHub {
     socket.addEventListener('message', message => {
       try {
         const data = JSON.parse(message.data);
-        if (ALLOWED.has(data.event)) this.publish(data.event, data);
+        if (ALLOWED.has(data.event)) {
+          this.publish(data.event, data);
+          try {
+            this.onEvent?.(data);
+          } catch (error) {
+            console.warn('[events] onEvent handler failed:', error?.message || error);
+          }
+        }
       } catch { /* malformed upstream event */ }
     });
     socket.addEventListener('open', () => this.publish('connected', { ok: true }));

@@ -34,7 +34,7 @@ const bodySchema = (properties, required = Object.keys(properties)) => ({
   body: { type: 'object', properties, required, additionalProperties: false }
 });
 
-export function createApp({ config, search, mopidy, eq, events, logger = false }) {
+export function createApp({ config, search, mopidy, eq, events, history, logger = false }) {
   const app = Fastify({ logger, bodyLimit: 16384, requestTimeout: 30000, connectionTimeout: 15000 });
 
   app.addHook('onRequest', async (request, reply) => {
@@ -95,6 +95,10 @@ export function createApp({ config, search, mopidy, eq, events, logger = false }
     const start = performance.now();
     const result = await search.requestPage(request.query.q, request.query.limit, request.query.cursor ?? null);
     const elapsedMs = Number((performance.now() - start).toFixed(3));
+    if (history && !request.query.cursor) {
+      await history.addSearch(request.query.q);
+      events?.publish('history_changed', { kind: 'search' });
+    }
     reply.header('X-Cache', result.cache);
     reply.header('Server-Timing', `search;dur=${elapsedMs}`);
     return { ...result, elapsedMs };
@@ -125,6 +129,35 @@ export function createApp({ config, search, mopidy, eq, events, logger = false }
     memory: process.memoryUsage(),
     uptimeSeconds: process.uptime()
   }));
+  if (history) {
+    app.get('/api/v1/history', async () => history.snapshot());
+    app.post('/api/v1/history/played', {
+      schema: bodySchema({
+        uri: { type: 'string', minLength: 1, maxLength: 2048 },
+        title: { type: 'string', maxLength: 300 },
+        name: { type: 'string', maxLength: 300 },
+        artists: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 200 } },
+        album: { type: 'string', maxLength: 200 },
+        durationSeconds: { type: 'number', minimum: 0, maximum: 86400 },
+        length: { type: 'number', minimum: 0, maximum: 86400000 },
+        thumbnail: { type: 'string', maxLength: 2048 }
+      }, ['uri'])
+    }, async request => {
+      const snapshot = await history.addPlayed(request.body);
+      events?.publish('history_changed', { kind: 'played' });
+      return snapshot;
+    });
+    app.delete('/api/v1/history/played', async () => {
+      const snapshot = await history.clearPlayed();
+      events?.publish('history_changed', { kind: 'played-cleared' });
+      return snapshot;
+    });
+    app.delete('/api/v1/history/search', async () => {
+      const snapshot = await history.clearSearches();
+      events?.publish('history_changed', { kind: 'search-cleared' });
+      return snapshot;
+    });
+  }
   app.get('/api/v1/library/search', { schema: querySchema }, async request => {
     const results = await mopidy.rpc('core.library.search', {
       query: { any: [normalizeQuery(request.query.q)] }, uris: ['local:']

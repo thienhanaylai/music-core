@@ -24,7 +24,8 @@ const env = {
   PORT: port,
   MOPIDY_URL: process.env.MOPIDY_URL || 'http://127.0.0.1:6680',
   MOPIDY_EQ_URL: process.env.MOPIDY_EQ_URL || 'http://127.0.0.1:6681',
-  YOUTUBE_AUTH_FILE: process.env.YOUTUBE_AUTH_FILE || path.join(os.tmpdir(), 'pao-music-youtube-auth.dev.json')
+  YOUTUBE_AUTH_FILE: process.env.YOUTUBE_AUTH_FILE || path.join(os.tmpdir(), 'pao-music-youtube-auth.dev.json'),
+  HISTORY_FILE: process.env.HISTORY_FILE || path.join(os.tmpdir(), 'pao-music-history.dev.json')
 };
 
 console.log('[dev] Backend API : http://127.0.0.1:' + port);

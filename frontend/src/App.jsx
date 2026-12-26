@@ -7,6 +7,7 @@ import QueuePanel from './components/QueuePanel.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import InstallHelp from './components/InstallHelp.jsx';
 import HeaderSearch from './components/HeaderSearch.jsx';
+import SidebarHistory from './components/SidebarHistory.jsx';
 import {
   IconLogo, IconYoutube, IconDisc, IconQueue, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
@@ -32,6 +33,7 @@ export default function App() {
   const [player, setPlayer] = useState({ state: 'stopped', track: null, positionMs: 0, volume: null });
   const [queue, setQueue] = useState([]);
   const [options, setOptions] = useState({ repeat: false, random: false, consume: false });
+  const [history, setHistory] = useState({ searches: [], played: [] });
   const [mopidy, setMopidy] = useState({ status: 'checking', version: null });
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
@@ -135,16 +137,33 @@ export default function App() {
     }
   }, []);
 
+  const applyHistory = useCallback(data => {
+    setHistory({
+      searches: Array.isArray(data?.searches) ? data.searches : [],
+      played: Array.isArray(data?.played) ? data.played : []
+    });
+  }, []);
+
+  const refreshHistory = useCallback(async () => {
+    try {
+      const data = await api('/history');
+      applyHistory(data);
+    } catch {
+      /* history endpoint is optional during rolling deployments */
+    }
+  }, [applyHistory]);
+
   useEffect(() => {
     refreshPlayer();
     refreshQueue();
     refreshOptions();
     checkReady();
+    refreshHistory();
     const poll = setInterval(() => {
       if (document.visibilityState === 'visible') refreshPlayer();
     }, 1000);
     return () => clearInterval(poll);
-  }, [refreshPlayer, refreshQueue, refreshOptions, checkReady]);
+  }, [refreshPlayer, refreshQueue, refreshOptions, checkReady, refreshHistory]);
 
   useEffect(() => {
     let source;
@@ -168,11 +187,13 @@ export default function App() {
       'track_playback_paused', 'track_playback_resumed', 'seeked', 'volume_changed', 'mute_changed', 'options_changed'
     ];
     events.forEach(name => source.addEventListener(name, refreshSoon));
+    source.addEventListener('history_changed', refreshHistory);
     return () => {
       clearTimeout(timer);
+      source.removeEventListener('history_changed', refreshHistory);
       source.close();
     };
-  }, [refreshPlayer, refreshQueue, refreshOptions, checkReady]);
+  }, [refreshPlayer, refreshQueue, refreshOptions, checkReady, refreshHistory]);
 
   const runPlayerAction = useCallback(async (path, body) => {
     try {
@@ -287,6 +308,42 @@ export default function App() {
     notify('Đã thêm bài vào hàng đợi.', 'success');
   }, [refreshQueue, notify]);
 
+  const handlePlayHistoryItem = useCallback(async item => {
+    if (!item?.uri) return;
+    try {
+      await handlePlayNow(item.uri);
+      refreshHistory();
+    } catch (err) {
+      notify(err?.message || 'Không thể phát lại bài này.', 'error');
+    }
+  }, [handlePlayNow, refreshHistory, notify]);
+
+  const clearPlayedHistory = useCallback(async () => {
+    try {
+      const data = await api('/history/played', { method: 'DELETE' });
+      applyHistory(data);
+      notify('Đã xoá lịch sử đã nghe.', 'info');
+    } catch (err) {
+      notify(err?.message || 'Không thể xoá lịch sử đã nghe.', 'error');
+    }
+  }, [applyHistory, notify]);
+
+  const clearSearchHistory = useCallback(async () => {
+    try {
+      const data = await api('/history/search', { method: 'DELETE' });
+      applyHistory(data);
+      notify('Đã xoá lịch sử tìm kiếm.', 'info');
+    } catch (err) {
+      notify(err?.message || 'Không thể xoá lịch sử tìm kiếm.', 'error');
+    }
+  }, [applyHistory, notify]);
+
+  useEffect(() => {
+    if (!player?.track?.uri) return undefined;
+    const timer = setTimeout(() => { refreshHistory(); }, 350);
+    return () => clearTimeout(timer);
+  }, [player?.track?.uri, refreshHistory]);
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -297,7 +354,7 @@ export default function App() {
             <span>Tìm kiếm YouTube &amp; phát nhạc qua loa server</span>
           </div>
         </div>
-        <HeaderSearch onSearch={handleHeaderSearch} />
+        <HeaderSearch onSearch={handleHeaderSearch} searchHistory={history.searches} />
         <div className="topbar-right">
           <span className={`status-pill status-pill--${mopidy.status}`} title={mopidy.status === 'online' ? 'Kết nối Mopidy thành công' : 'Không kết nối được Mopidy'}>
             <i className="status-dot" />
@@ -374,11 +431,18 @@ export default function App() {
             </button>
           </nav>
 
+          <SidebarHistory
+            history={history}
+            onPlayPlayed={handlePlayHistoryItem}
+            onSearch={handleHeaderSearch}
+            onClearPlayed={clearPlayedHistory}
+            onClearSearch={clearSearchHistory}
+          />
         </aside>
 
         <main className="main-content">
           {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
-          {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} />}
+          {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} onSearched={refreshHistory} />}
           {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
           {view === 'queue' && (
             <div className="mobile-queue-view">

@@ -14,6 +14,10 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /api/v1/suggest | q, limit | {items: string[],cache,elapsedMs} |
 | GET | /api/v1/recommendations | — | {sections:[{id,title,source:personal|interest|explore|home,description?,items}],personalized,cache,elapsedMs} (mỗi mục tối đa 25 bài, cache 15 phút; khi Gmail đã kết nối, các mục `source:personal` lấy từ YouTube TV client) |
 | GET | /api/v1/youtube/auth | — | {connected,pending,error} |
+| GET | /api/v1/history | — | {searches:[{query,at}],played:[{uri,id,title,artists,album,durationSeconds,thumbnail,source,url,playedAt,plays}]} |
+| POST | /api/v1/history/played | {uri,title?,artists?,durationSeconds?,thumbnail?,album?} | ghi thủ công một bài đã phát, trả về toàn bộ lịch sử (tự động ghi qua Mopidy event `track_playback_started`) |
+| DELETE | /api/v1/history/played | — | xoá lịch sử đã nghe, trả về snapshot mới |
+| DELETE | /api/v1/history/search | — | xoá lịch sử tìm kiếm, trả về snapshot mới |
 | POST | /api/v1/youtube/auth/start | — | {connected,pending:{verificationUrl,userCode,expiresIn,...},error} — bắt đầu Google device-code login |
 | POST | /api/v1/youtube/auth/logout | — | Xoá token Gmail đã lưu, trả về trạng thái disconnected |
 | GET | /api/v1/library/search | q, limit | {items: Mopidy Track[]} |
