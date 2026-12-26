@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { IconLogo, IconClose, IconExternal, IconCopy, IconCheck } from '../icons.jsx';
 
 export default function YoutubeAuthModal({ pending, error, onClose }) {
@@ -21,7 +22,7 @@ export default function YoutubeAuthModal({ pending, error, onClose }) {
     }
   }
 
-  return (
+  return createPortal(
     <div className="modal-backdrop" role="presentation" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       <section className="install-sheet auth-sheet" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <button type="button" className="icon-button install-close" onClick={onClose} aria-label="Đóng" title="Đóng">
@@ -71,6 +72,7 @@ export default function YoutubeAuthModal({ pending, error, onClose }) {
           Bạn có thể ngắt kết nối bất cứ lúc nào.
         </p>
       </section>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -7,7 +7,7 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
 - **Web UI React (Vite)** hiện đại, responsive, có sẵn tại `http://<BIND_ADDRESS>:8090/`:
   - Truy cập trực tiếp trong LAN, không cần token hay đăng nhập (chỉ dùng nội bộ).
   - Tab **Đề xuất**: nhạc thịnh hành / video mới / gợi ý công khai từ YouTube Music (explore + home feed, cache 15 phút), phát ngay ra loa server.
-  - **Kết nối Gmail/YouTube (device-code login)**: bấm *Kết nối Gmail để cá nhân hoá*, mở `google.com/device`, nhập mã 8 ký tự và cho phép trên Google. Sau khi kết nối, tab Đề xuất lấy **trang chủ YouTube Music đã cá nhân hoá** của tài khoản bạn; token lưu server-side trong volume `api-data` (`/data/youtube-auth.json`, quyền 600), có nút ngắt kết nối.
+  - **Kết nối Gmail/YouTube (device-code login)**: bấm *Kết nối Gmail để cá nhân hoá*, mở `google.com/device`, nhập mã hiển thị trên màn hình và cho phép trên Google. Sau khi kết nối, tab Đề xuất lấy **trang chủ YouTube Music đã cá nhân hoá** của tài khoản bạn; token lưu server-side trong volume `api-data` (`/data/youtube-auth.json`, quyền 600), có nút ngắt kết nối.
   - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; **Phát ngay** hoặc **Thêm vào hàng đợi** để phát trực tiếp ra loa server; vẫn có nút mở link chính thức YouTube.
   - Quản lý hàng đợi nhạc local + YouTube, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
