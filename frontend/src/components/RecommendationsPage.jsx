@@ -46,8 +46,10 @@ function RecCard({ item, sectionId, busyKey, onAction }) {
     <article className="rec-card">
       <div className="rec-card-media">
         <RecCover item={item} />
-        {Number.isFinite(item.durationSeconds) && (
-          <span className="rec-duration">{formatClock(item.durationSeconds)}</span>
+        {(item.isLive || Number.isFinite(item.durationSeconds) || item.isPlaylist) && (
+          <span className={`rec-duration ${item.isLive ? 'rec-duration--live' : ''}`}>
+            {item.isLive ? '🔴 Livestream' : (Number.isFinite(item.durationSeconds) ? formatClock(item.durationSeconds) : 'Tuyển tập')}
+          </span>
         )}
         <button
           type="button"

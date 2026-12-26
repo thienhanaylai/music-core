@@ -90,6 +90,42 @@ test('search continuation normalization keeps song/video entries', () => {
   assert.equal(items[1].durationSeconds, 242);
 });
 
+test('TV tiles expose duration, live and playlist badges', () => {
+  const make = (id, title, overlay, contentType) => ({ tileRenderer: {
+    contentType,
+    metadata: { tileMetadataRenderer: { title: { simpleText: title }, lines: [] } },
+    header: { tileHeaderRenderer: { thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: overlay }] } },
+    onSelectCommand: { watchEndpoint: { videoId: id } }
+  } });
+  const live = make('abcdefghijk', 'Live stream', { text: { runs: [{ text: 'TRỰC TIẾP' }] }, style: 'LIVE', icon: { iconType: 'LIVE' } }, 'TILE_CONTENT_TYPE_VIDEO').tileRenderer;
+  const playlist = make('lmnopqrstuv', 'Playlist mix', { text: { runs: [{ text: 'Tuyển tập' }] }, style: 'DEFAULT', icon: { iconType: 'MIX' } }, 'TILE_CONTENT_TYPE_PLAYLIST').tileRenderer;
+  const accessibilityOnly = make('qrstuvwxyz0', 'Long video', { text: { accessibility: { accessibilityData: { label: '1 giờ, 2 phút, 3 giây' } } }, style: 'DEFAULT' }, 'TILE_CONTENT_TYPE_VIDEO').tileRenderer;
+  const normalTime = make('bcdefghijkl', 'Short video', { text: { simpleText: '4:05' }, style: 'DEFAULT' }, 'TILE_CONTENT_TYPE_VIDEO').tileRenderer;
+  const items = normalizeTvItems([live, playlist, accessibilityOnly, normalTime].map(tileRenderer => ({ tileRenderer })), 10);
+  assert.equal(items.length, 4);
+  assert.equal(items[0].isLive, true);
+  assert.equal(items[0].durationSeconds, null);
+  assert.equal(items[1].isPlaylist, true);
+  assert.equal(items[1].durationSeconds, null);
+  assert.equal(items[2].durationSeconds, 3723);
+  assert.equal(items[3].durationSeconds, 245);
+});
+
+test('HTML search results detect live videos', () => {
+  const payload = { contents: { itemSectionRenderer: { contents: [{ videoRenderer: {
+    videoId: 'abcdefghijk', title: { simpleText: 'Live now' },
+    ownerText: { runs: [{ text: 'Channel' }] },
+    lengthText: { simpleText: 'TRỰC TIẾP' },
+    badges: [{ metadataBadgeRenderer: { style: 'BADGE_STYLE_TYPE_LIVE_NOW' } }],
+    thumbnail: { thumbnails: [{ url: 'https://example.com/live.jpg' }] }
+  } }] } } };
+  const html = `<script>var ytInitialData = ${JSON.stringify(payload)};<\/script>`;
+  const items = normalizeHtmlSearchResults(html, 5);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].isLive, true);
+  assert.equal(items[0].durationSeconds, null);
+});
+
 test('YouTube TV personalized shelves parse titles, tiles, artists and history grid', () => {
   const tile = (id, title, artist, duration, extra = {}) => ({
     tileRenderer: {

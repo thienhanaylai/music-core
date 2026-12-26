@@ -403,9 +403,11 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
                 <p className="result-artists">{item.artists?.length ? item.artists.join(', ') : 'Không rõ nghệ sĩ'}</p>
                 <div className="result-meta">
                   {item.album && <span className="meta-chip" title={item.album}>{item.album}</span>}
-                  {Number.isFinite(item.durationSeconds) && (
+                  {item.isLive ? (
+                    <span className="meta-duration meta-duration--live">🔴 Livestream</span>
+                  ) : Number.isFinite(item.durationSeconds) ? (
                     <span className="meta-duration">{formatClock(item.durationSeconds)}</span>
-                  )}
+                  ) : null}
                   <span className={`source-pill source-pill--${item.source === 'soundcloud' ? 'soundcloud' : 'youtube'}`}>
                     {item.source === 'soundcloud' ? 'SoundCloud' : 'YouTube'}
                   </span>

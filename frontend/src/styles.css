@@ -982,6 +982,14 @@ code {
   font-variant-numeric: tabular-nums;
 }
 
+.meta-duration--live {
+  padding: 2px 6px;
+  color: #ffffff;
+  font-weight: 700;
+  background: rgba(220, 38, 38, 0.88);
+  border-radius: 6px;
+}
+
 .source-pill {
   padding: 2px 7px;
   font-size: 0.66rem;
@@ -999,6 +1007,11 @@ code {
 .source-pill--local {
   color: var(--accent);
   background: rgba(47, 243, 181, 0.13);
+}
+
+.meta-duration--live {
+  color: #ffffff;
+  background: rgba(220, 38, 38, 0.88);
 }
 
 .source-pill--soundcloud {
@@ -2756,6 +2769,11 @@ code {
   background: rgba(3, 8, 13, 0.78);
   border-radius: 6px;
   backdrop-filter: blur(6px);
+}
+
+.rec-duration--live {
+  color: #ffffff;
+  background: rgba(220, 38, 38, 0.9);
 }
 
 .rec-play-overlay {

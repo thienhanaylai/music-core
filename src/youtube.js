@@ -51,10 +51,13 @@ export function normalizeMusicResults(result, limit) {
       title: item.title.slice(0, 500),
       artists: Array.isArray(item.artists) ? item.artists.slice(0, 10).map(a => String(a.name ?? '').slice(0, 200)) : [],
       album: item.album?.name ?? null,
-      durationSeconds: durationSecondsOf(item.duration),
+      durationSeconds: item.is_live || item.has_live || item.live || isLiveLabel(item.duration?.text ?? item.duration?.toString?.())
+        ? null
+        : durationSecondsOf(item.duration),
       thumbnail: (item.thumbnails ?? []).find(t => typeof t.url === 'string' && t.url.startsWith('https://'))?.url ?? null,
       url: 'https://www.youtube.com/watch?v=' + item.id,
-      playback: 'youtube'
+      playback: 'youtube',
+      ...(item.is_live || item.has_live || item.live || isLiveLabel(item.duration?.text ?? item.duration?.toString?.()) ? { isLive: true } : {})
     });
   };
   for (const shelf of result.contents ?? []) {
@@ -84,6 +87,26 @@ function textFrom(value) {
   return '';
 }
 
+function isLiveLabel(value) {
+  const text = String(value ?? '').trim().toLocaleLowerCase('vi');
+  if (!text) return false;
+  return /^(trực tiếp|truc tiep|live|livestream|đang trực tiếp|live now|streaming)$/.test(text)
+    || /trực tiếp|livestream|live now/.test(text);
+}
+
+function durationFromAccessibility(label) {
+  const text = String(label ?? '').trim().toLocaleLowerCase('vi');
+  if (!text) return null;
+  const hourMatch = text.match(/(\d+)\s*(?:giờ|hour|hours|h\b)/);
+  const minuteMatch = text.match(/(\d+)\s*(?:phút|minute|minutes|min\b)/) || text.match(/(\d+)\s*(?:tiếng)/);
+  const secondMatch = text.match(/(\d+)\s*(?:giây|second|seconds|sec\b)/);
+  if (!hourMatch && !minuteMatch && !secondMatch) return null;
+  const hours = Number(hourMatch?.[1] ?? 0);
+  const minutes = Number(minuteMatch?.[1] ?? 0);
+  const seconds = Number(secondMatch?.[1] ?? 0);
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
 function normalizeTvTile(tile) {
   if (!tile || typeof tile !== 'object') return null;
   const meta = tile.metadata?.tileMetadataRenderer;
@@ -110,11 +133,21 @@ function normalizeTvTile(tile) {
       .find(t => typeof t?.url === 'string' && t.url.startsWith('https://'))?.url
     : null;
   let durationSeconds = null;
+  let isLive = false;
+  let isPlaylist = tile.contentType === 'TILE_CONTENT_TYPE_PLAYLIST';
   for (const overlay of tile.header?.tileHeaderRenderer?.thumbnailOverlays ?? []) {
     const status = overlay?.thumbnailOverlayTimeStatusRenderer;
-    const seconds = durationSecondsOf(status?.text?.simpleText || textFrom(status?.text));
+    if (!status) continue;
+    const statusText = status?.text?.simpleText || textFrom(status?.text) || status?.text?.accessibility?.accessibilityData?.label || '';
+    const accessibilityLabel = status?.text?.accessibility?.accessibilityData?.label || '';
+    if (status?.style === 'LIVE' || status?.icon?.iconType === 'LIVE' || isLiveLabel(statusText) || isLiveLabel(accessibilityLabel)) {
+      isLive = true;
+    }
+    if (status?.icon?.iconType === 'MIX' || /tuyển tập|playlist/i.test(statusText)) isPlaylist = true;
+    const seconds = durationSecondsOf(statusText) ?? durationFromAccessibility(accessibilityLabel);
     if (Number.isFinite(seconds)) { durationSeconds = seconds; break; }
   }
+  if (isLive) durationSeconds = null;
   return {
     source: 'youtube',
     id,
@@ -124,7 +157,9 @@ function normalizeTvTile(tile) {
     durationSeconds,
     thumbnail: thumbUrl || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
     url: 'https://www.youtube.com/watch?v=' + id,
-    playback: 'youtube'
+    playback: 'youtube',
+    ...(isLive ? { isLive: true } : {}),
+    ...(!isLive && isPlaylist ? { isPlaylist: true } : {})
   };
 }
 
@@ -334,16 +369,20 @@ export function normalizeFeedShelf(items, limit) {
     const title = item.title?.toString?.() ?? item.title;
     if (typeof title !== 'string' || !title.trim()) continue;
     seen.add(id);
+    const durationObject = item.duration;
+    const isLive = Boolean(item.is_live || item.has_live || item.live)
+      || isLiveLabel(typeof durationObject === 'string' ? durationObject : durationObject?.text ?? durationObject?.toString?.());
     results.push({
       source: 'youtube',
       id,
       title: title.slice(0, 500),
       artists: artistsOf(item),
       album: item.album?.name ?? (typeof item.album === 'string' ? item.album : null),
-      durationSeconds: durationSecondsOf(item.duration),
+      durationSeconds: isLive ? null : durationSecondsOf(item.duration),
       thumbnail: thumbnailOf(item, id),
       url: 'https://www.youtube.com/watch?v=' + id,
-      playback: 'youtube'
+      playback: 'youtube',
+      ...(isLive ? { isLive: true } : {})
     });
     if (results.length >= limit) break;
   }
@@ -436,16 +475,19 @@ export function normalizeHtmlSearchResults(html, limit = 15) {
           || video.ownerText?.simpleText
           || null;
         const lengthText = video.lengthText?.simpleText || video.lengthText?.runs?.map(part => part?.text ?? '').join('') || '';
+        const liveBadge = Array.isArray(video.badges) && video.badges.some(badge => /live|trực tiếp/i.test(JSON.stringify(badge)));
+        const isLive = liveBadge || isLiveLabel(lengthText);
         results.push({
           source: 'youtube',
           id,
           title: title.trim().slice(0, 500),
           artists: artist ? [String(artist).slice(0, 200)] : [],
           album: null,
-          durationSeconds: durationSecondsOf(lengthText),
+          durationSeconds: isLive ? null : durationSecondsOf(lengthText),
           thumbnail: thumbUrl || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
           url: 'https://www.youtube.com/watch?v=' + id,
-          playback: 'youtube'
+          playback: 'youtube',
+          ...(isLive ? { isLive: true } : {})
         });
       }
     }
