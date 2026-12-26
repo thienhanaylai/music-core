@@ -10,6 +10,9 @@ services:
       PORT: "8090"
       MOPIDY_URL: http://mopidy:6680
       NODE_OPTIONS: --max-old-space-size=256
+      YOUTUBE_AUTH_FILE: /data/youtube-auth.json
+    volumes:
+      - api-data:/data
     depends_on:
       - mopidy
     mem_limit: 512m
@@ -37,4 +40,5 @@ services:
     security_opt:
       - no-new-privileges:true
 volumes:
+  api-data:
   mopidy-data:

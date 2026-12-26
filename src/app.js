@@ -100,13 +100,17 @@ export function createApp({ config, search, mopidy, events, logger = false }) {
       return { ...result, elapsedMs };
     });
   }
+  app.get('/api/v1/youtube/auth', async () => search.authStatus());
+  app.post('/api/v1/youtube/auth/start', async () => search.startAuth());
+  app.post('/api/v1/youtube/auth/logout', async () => search.logoutAuth());
   app.get('/api/v1/recommendations', async (request, reply) => {
     const start = performance.now();
     const result = await search.recommendations();
     const elapsedMs = Number((performance.now() - start).toFixed(3));
+    const auth = search.authStatus();
     reply.header('X-Cache', result.cache);
     reply.header('Server-Timing', `recommendations;dur=${elapsedMs}`);
-    return { ...result, elapsedMs };
+    return { ...result, personalized: Boolean(auth.connected), elapsedMs };
   });
 
   app.get('/api/v1/metrics', async () => ({

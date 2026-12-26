@@ -13,6 +13,7 @@ export function loadConfig() {
     mopidyUrl: process.env.MOPIDY_URL ?? 'http://127.0.0.1:6680',
     lang: process.env.YOUTUBE_LANG ?? 'vi',
     region: process.env.YOUTUBE_REGION ?? 'VN',
+    authFile: process.env.YOUTUBE_AUTH_FILE ?? '/data/youtube-auth.json',
     searchTtl: int('SEARCH_CACHE_TTL_MS', 600000, 1000, 86400000),
     suggestTtl: int('SUGGEST_CACHE_TTL_MS', 120000, 1000, 3600000),
     recommendTtl: int('RECOMMEND_CACHE_TTL_MS', 900000, 30000, 86400000),

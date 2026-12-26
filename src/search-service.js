@@ -53,7 +53,8 @@ export class SearchService {
     return { items: await pending, cache: 'MISS' };
   }
   async recommendations() {
-    const key = '__recommendations__';
+    const suffix = typeof this.provider.cacheKeySuffix === 'function' ? this.provider.cacheKeySuffix() : 'anon';
+    const key = '__recommendations__:' + suffix;
     const existing = this.cache.get(key);
     if (existing !== undefined) {
       this.stats.hit++;
@@ -81,6 +82,30 @@ export class SearchService {
     }).finally(() => this.inflight.delete(key));
     this.inflight.set(key, pending);
     return { sections: await pending, cache: 'MISS' };
+  }
+  authStatus() {
+    if (typeof this.provider.authStatus === 'function') return this.provider.authStatus();
+    return { connected: false, pending: null, error: null };
+  }
+  async startAuth() {
+    if (typeof this.provider.startDeviceAuth !== 'function') {
+      throw new AppError(501, 'YOUTUBE_AUTH_UNSUPPORTED', 'Gmail login is not supported by this provider');
+    }
+    try {
+      return await this.provider.startDeviceAuth();
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'YOUTUBE_AUTH_FAILED', 'Could not start Gmail login');
+    }
+  }
+  async logoutAuth() {
+    if (typeof this.provider.logout !== 'function') return this.authStatus();
+    try {
+      return await this.provider.logout();
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'YOUTUBE_AUTH_FAILED', 'Could not disconnect Gmail');
+    }
   }
   metrics() {
     return { ...this.stats, entries: this.cache.size, inflight: this.inflight.size };

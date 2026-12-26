@@ -7,6 +7,7 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
 - **Web UI React (Vite)** hiện đại, responsive, có sẵn tại `http://<BIND_ADDRESS>:8090/`:
   - Truy cập trực tiếp trong LAN, không cần token hay đăng nhập (chỉ dùng nội bộ).
   - Tab **Đề xuất**: nhạc thịnh hành / video mới / gợi ý công khai từ YouTube Music (explore + home feed, cache 15 phút), phát ngay ra loa server.
+  - **Kết nối Gmail/YouTube (device-code login)**: bấm *Kết nối Gmail để cá nhân hoá*, mở `google.com/device`, nhập mã 8 ký tự và cho phép trên Google. Sau khi kết nối, tab Đề xuất lấy **trang chủ YouTube Music đã cá nhân hoá** của tài khoản bạn; token lưu server-side trong volume `api-data` (`/data/youtube-auth.json`, quyền 600), có nút ngắt kết nối.
   - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; **Phát ngay** hoặc **Thêm vào hàng đợi** để phát trực tiếp ra loa server; vẫn có nút mở link chính thức YouTube.
   - Quản lý hàng đợi nhạc local + YouTube, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
@@ -89,13 +90,13 @@ Muốn đổi thiết bị: sửa `ALSA_DEVICE` trong `.env` rồi chạy `docke
 
 Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP LAN). **Truy cập trực tiếp, không cần token hay đăng nhập** (dành cho mạng nội bộ tin cậy).
 
-1. Tab **Đề xuất** (mặc định): xem các nhóm **Thịnh hành**, **Video nhạc mới**, gợi ý từ YouTube Music; bấm **Phát ngay** / nút thêm để phát qua loa server.
+1. Tab **Đề xuất** (mặc định): xem các nhóm **Thịnh hành**, **Video nhạc mới**, gợi ý từ YouTube Music; bấm **Kết nối Gmail để cá nhân hoá** nếu muốn đề xuất riêng theo tài khoản Google (nhập mã tại `google.com/device`). Bấm **Phát ngay** / nút thêm để phát qua loa server.
 2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Mở YouTube** (trình phát chính thức).
 3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
 4. Panel **Hàng đợi** bên phải (trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
 5. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
 
-**Đề xuất & Gmail:** chưa hỗ trợ đăng nhập Gmail/YouTube trong bản LAN HTTP vì Google OAuth yêu cầu client ID/secret + redirect HTTPS và scopes YouTube. Tab **Đề xuất** dùng nguồn công khai của YouTube Music (không cần tài khoản) theo khu vực `YOUTUBE_REGION`/`YOUTUBE_LANG`, cache theo `RECOMMEND_CACHE_TTL_MS`.
+**Đề xuất & Gmail:** tab **Đề xuất** luôn có nguồn công khai của YouTube Music (explore/home feed theo khu vực `YOUTUBE_REGION`/`YOUTUBE_LANG`, cache `RECOMMEND_CACHE_TTL_MS`). Khi bấm **Kết nối Gmail**, API dùng luồng **Google OAuth device-code** của YouTube (mã tại `google.com/device`, không cần tạo Google Cloud project hay HTTPS redirect); sau khi đăng nhập, `getHomeFeed()` trả về đề xuất cá nhân hoá. Token OAuth được lưu server-side trong volume Docker `api-data` (`YOUTUBE_AUTH_FILE=/data/youtube-auth.json`, `chmod 600`), không gửi xuống trình duyệt; **Ngắt kết nối** sẽ xoá token và quay về đề xuất công khai. Đây là luồng không chính thức của YouTube TV/YouTube.js và có thể bị Google thay đổi hoặc giới hạn tài khoản; dùng có trách nhiệm.
 
 Lưu ý bảo mật: vì không có token, chỉ bind LAN/localhost và không public trực tiếp ra Internet. Nếu cần truy cập từ xa, dùng VPN hoặc reverse proxy có xác thực + HTTPS.
 

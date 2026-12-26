@@ -87,7 +87,10 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   const provider = {
     search: async q => [{ title:q }],
     suggest: async q => [q+' music'],
-    recommendations: async () => [{ id: 'explore-1', title: 'Thịnh hành', source: 'explore', items: [{ id: 'abcdefghijk', title: 'Trending song', artists: ['A'], durationSeconds: 123, thumbnail: null, url: 'https://www.youtube.com/watch?v=abcdefghijk', playback: 'youtube' }] }]
+    recommendations: async () => [{ id: 'explore-1', title: 'Thịnh hành', source: 'explore', items: [{ id: 'abcdefghijk', title: 'Trending song', artists: ['A'], durationSeconds: 123, thumbnail: null, url: 'https://www.youtube.com/watch?v=abcdefghijk', playback: 'youtube' }] }],
+    authStatus: () => ({ connected: false, pending: null, error: null }),
+    startDeviceAuth: async () => ({ connected: false, pending: { verificationUrl: 'https://www.google.com/device', userCode: 'ABCD-EFGH' }, error: null }),
+    logout: async () => ({ connected: false, pending: null, error: null })
   };
   const search = new SearchService(provider,config);
   const mopidy = {
@@ -131,6 +134,15 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.equal(rec.headers['x-cache'],'MISS');
   assert.equal(rec.json().sections[0].title,'Thịnh hành');
   assert.equal((await request('/api/v1/recommendations')).headers['x-cache'],'HIT');
+  const auth = await request('/api/v1/youtube/auth');
+  assert.equal(auth.statusCode,200);
+  assert.equal(auth.json().connected,false);
+  const start = await write('POST','/api/v1/youtube/auth/start');
+  assert.equal(start.statusCode,200);
+  assert.equal(start.json().pending.userCode,'ABCD-EFGH');
+  const logout = await write('POST','/api/v1/youtube/auth/logout');
+  assert.equal(logout.statusCode,200);
+  assert.equal(logout.json().connected,false);
 });
 
 test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => {

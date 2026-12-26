@@ -1,3 +1,5 @@
+import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { AppError } from './errors.js';
 
 const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
@@ -115,7 +117,81 @@ export class YoutubeMetadataProvider {
   constructor(config) {
     this.config = config;
     this.session = null;
+    this.sessionClient = null;
+    this.credentials = this._loadCredentials();
+    this.authPending = null;
+    this.authError = null;
+    this.authStarting = false;
   }
+
+  _loadCredentials() {
+    const file = this.config.authFile;
+    if (!file) return null;
+    try {
+      const data = JSON.parse(readFileSync(file, 'utf8'));
+      if (data && data.access_token && data.refresh_token && data.expiry_date) return data;
+    } catch {
+      /* missing or invalid auth file */
+    }
+    return null;
+  }
+
+  _saveCredentials(credentials) {
+    this.credentials = credentials;
+    const file = this.config.authFile;
+    if (!file) return;
+    try {
+      mkdirSync(path.dirname(file), { recursive: true });
+      const temp = `${file}.tmp`;
+      writeFileSync(temp, JSON.stringify(credentials), { mode: 0o600 });
+      renameSync(temp, file);
+      chmodSync(file, 0o600);
+    } catch (error) {
+      console.error('Failed to persist YouTube auth file:', error?.message || error);
+    }
+  }
+
+  _clearCredentials() {
+    const file = this.config.authFile;
+    if (!file) return;
+    try {
+      unlinkSync(file);
+    } catch {
+      /* file may not exist */
+    }
+  }
+
+  _wireSession(yt) {
+    yt.session.on('auth-pending', data => {
+      if (this.sessionClient !== yt) return;
+      this.authPending = {
+        verificationUrl: data?.verification_url || 'https://www.google.com/device',
+        userCode: data?.user_code || '',
+        expiresIn: Number(data?.expires_in) || 1800,
+        interval: Number(data?.interval) || 5,
+        startedAt: Date.now()
+      };
+      this.authError = null;
+    });
+    yt.session.on('auth', data => {
+      if (this.sessionClient !== yt) return;
+      if (data?.credentials) this._saveCredentials(data.credentials);
+      this.authPending = null;
+      this.authError = null;
+      this.authStarting = false;
+    });
+    yt.session.on('auth-error', error => {
+      if (this.sessionClient !== yt) return;
+      this.authPending = null;
+      this.authError = error?.message || 'Đăng nhập Gmail thất bại.';
+      this.authStarting = false;
+    });
+    yt.session.on('update-credentials', data => {
+      if (this.sessionClient !== yt) return;
+      if (data?.credentials) this._saveCredentials(data.credentials);
+    });
+  }
+
   async client() {
     if (!this.session) {
       this.session = (async () => {
@@ -125,14 +201,95 @@ export class YoutubeMetadataProvider {
           const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
           return fetch(input, { ...init, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
         };
-        return Innertube.create({
+        const yt = await Innertube.create({
           lang: this.config.lang, location: this.config.region,
           retrieve_player: false, generate_session_locally: true, fetch: timedFetch
         });
-      })().catch(error => { this.session = null; throw error; });
+        this._wireSession(yt);
+        this.sessionClient = yt;
+        if (this.credentials) {
+          try {
+            await yt.session.signIn(this.credentials);
+          } catch {
+            this.authError = 'Phiên Gmail đã hết hạn. Vui lòng kết nối lại.';
+            this.credentials = null;
+            this._clearCredentials();
+          }
+        }
+        return yt;
+      })().catch(error => {
+        this.session = null;
+        this.sessionClient = null;
+        throw error;
+      });
     }
     return this.session;
   }
+
+  isAuthenticated() {
+    return Boolean(this.credentials || this.sessionClient?.session?.logged_in);
+  }
+
+  cacheKeySuffix() {
+    return this.isAuthenticated() ? 'auth' : 'anon';
+  }
+
+  authStatus() {
+    const connected = this.isAuthenticated();
+    return {
+      connected,
+      pending: this.authPending?.userCode ? this.authPending : null,
+      error: this.authError
+    };
+  }
+
+  async startDeviceAuth() {
+    const yt = await this.client();
+    if (this.credentials || yt.session.logged_in) return this.authStatus();
+    if (this.authPending?.userCode || this.authStarting) return this.authStatus();
+    this.authStarting = true;
+    this.authError = null;
+    Promise.resolve(yt.session.signIn()).catch(error => {
+      if (this.sessionClient !== yt) return;
+      this.authError = error?.message || 'Không thể bắt đầu đăng nhập Gmail.';
+      this.authPending = null;
+      this.authStarting = false;
+    });
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 12000) {
+      if (this.authPending?.userCode) {
+        this.authStarting = false;
+        return this.authStatus();
+      }
+      if (this.authError) {
+        this.authStarting = false;
+        throw new AppError(502, 'YOUTUBE_AUTH_FAILED', this.authError);
+      }
+      await new Promise(resolve => setTimeout(resolve, 150));
+    }
+    this.authStarting = false;
+    throw new AppError(504, 'YOUTUBE_AUTH_TIMEOUT', 'Không lấy được mã đăng nhập Google kịp thời.');
+  }
+
+  async logout() {
+    const yt = this.sessionClient;
+    this.credentials = null;
+    this.authPending = null;
+    this.authError = null;
+    this.authStarting = false;
+    this._clearCredentials();
+    if (yt) {
+      try {
+        if (yt.session.logged_in) await yt.session.signOut();
+      } catch {
+        /* ignore revoke errors */
+      }
+    }
+    this.session = null;
+    this.sessionClient = null;
+    return this.authStatus();
+  }
+
   async search(query, limit) {
     try {
       const yt = await this.client();
@@ -145,6 +302,7 @@ export class YoutubeMetadataProvider {
       throw error;
     }
   }
+
   async suggest(query, limit) {
     try {
       const yt = await this.client();
@@ -156,10 +314,15 @@ export class YoutubeMetadataProvider {
       throw error;
     }
   }
+
   async recommendations(limitPerSection = 12) {
     try {
       const yt = await this.client();
-      const settled = await Promise.allSettled([yt.music.getExplore(), yt.music.getHomeFeed()]);
+      const signedIn = Boolean(yt.session.logged_in);
+      const tasks = signedIn
+        ? [['personal', yt.music.getHomeFeed()], ['explore', yt.music.getExplore()]]
+        : [['explore', yt.music.getExplore()], ['home', yt.music.getHomeFeed()]];
+      const settled = await Promise.allSettled(tasks.map(([, promise]) => promise));
       const sections = [];
       const seenTitles = new Set();
       const addFromResult = (result, source) => {
@@ -178,10 +341,9 @@ export class YoutubeMetadataProvider {
           });
         }
       };
-      const explore = settled[0];
-      const home = settled[1];
-      if (explore.status === 'fulfilled') addFromResult(explore.value, 'explore');
-      if (home.status === 'fulfilled') addFromResult(home.value, 'home');
+      settled.forEach((entry, index) => {
+        if (entry.status === 'fulfilled') addFromResult(entry.value, tasks[index][0]);
+      });
       if (sections.length === 0) {
         const failures = settled.filter(s => s.status === 'rejected').map(s => s.reason);
         const timeout = failures.find(e => e?.name === 'TimeoutError' || e?.name === 'AbortError' || e?.cause?.name === 'TimeoutError' || e?.cause?.name === 'AbortError');

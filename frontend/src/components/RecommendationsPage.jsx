@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api';
 import { formatClock, youtubeVideoUri } from '../utils';
+import YoutubeAuthModal from './YoutubeAuthModal.jsx';
 import {
-  IconPlay, IconPlus, IconExternal, IconMusic, IconSpark, IconRefresh, IconYoutube, IconHeadphones
+  IconPlay, IconPlus, IconExternal, IconMusic, IconSpark, IconRefresh, IconYoutube, IconHeadphones, IconCheck
 } from '../icons.jsx';
 
 function RecCover({ item }) {
@@ -93,6 +94,9 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
   const [cache, setCache] = useState('');
   const [elapsedMs, setElapsedMs] = useState(null);
   const [busyKey, setBusyKey] = useState('');
+  const [auth, setAuth] = useState({ connected: false, pending: null, error: null });
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authOpen, setAuthOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -110,7 +114,77 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
     }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const loadAuth = useCallback(async () => {
+    try {
+      const status = await api('/youtube/auth');
+      setAuth(status);
+      if (status?.pending?.userCode) setAuthOpen(true);
+    } catch {
+      /* keep disconnected state */
+    }
+  }, []);
+
+  useEffect(() => { load(); loadAuth(); }, [load, loadAuth]);
+
+  useEffect(() => {
+    if (!authOpen) return undefined;
+    let cancelled = false;
+    const timer = setInterval(async () => {
+      try {
+        const status = await api('/youtube/auth');
+        if (cancelled) return;
+        setAuth(status);
+        if (status?.connected) {
+          setAuthOpen(false);
+          notify('Đã kết nối Gmail! Đề xuất cá nhân đã sẵn sàng.', 'success');
+          load();
+        } else if (status?.error && !status?.pending) {
+          setAuthOpen(false);
+          notify(status.error, 'error');
+        }
+      } catch {
+        /* transient polling error */
+      }
+    }, 2000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [authOpen, load, notify]);
+
+  async function handleConnect() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      const status = await api('/youtube/auth/start', { method: 'POST' });
+      setAuth(status);
+      if (status?.connected) {
+        notify('Gmail đã kết nối.', 'success');
+        load();
+      } else if (status?.pending?.userCode) {
+        setAuthOpen(true);
+      } else if (status?.error) {
+        notify(status.error, 'error');
+      }
+    } catch (err) {
+      notify(err?.message || 'Không thể bắt đầu đăng nhập Gmail.', 'error');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    if (authBusy) return;
+    setAuthBusy(true);
+    try {
+      const status = await api('/youtube/auth/logout', { method: 'POST' });
+      setAuth(status);
+      setAuthOpen(false);
+      notify('Đã ngắt kết nối Gmail. Đề xuất chuyển về xu hướng công khai.', 'info');
+      load();
+    } catch (err) {
+      notify(err?.message || 'Không thể ngắt kết nối Gmail.', 'error');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   async function handleAction(item, action, sectionId) {
     if (busyKey) return;
@@ -135,10 +209,24 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
         <div className="eyebrow"><IconSpark size={16} /> Đề xuất theo xu hướng · YouTube Music</div>
         <h1>Đề xuất cho bạn</h1>
         <p className="page-subtitle">
-          Những bài hát và video đang thịnh hành, mới phát hành và được đề xuất trên YouTube Music
-          tại khu vực của bạn. Bấm phát để nghe ngay trên loa server.
+          {auth.connected
+            ? 'Đang hiển thị đề xuất cá nhân hoá từ trang chủ YouTube Music của tài khoản Gmail đã kết nối, kèm xu hướng chung. Bấm phát để nghe ngay trên loa server.'
+            : 'Những bài hát và video đang thịnh hành, mới phát hành và được đề xuất trên YouTube Music tại khu vực của bạn. Kết nối Gmail để nhận đề xuất cá nhân hoá.'}
         </p>
-        <div className="rec-hero-actions">
+        <div className="rec-auth-row">
+          {auth?.connected ? (
+            <>
+              <span className="auth-pill auth-pill--on"><IconCheck size={14} /> Gmail đã kết nối</span>
+              <button type="button" className="btn btn-ghost btn-small" onClick={handleDisconnect} disabled={authBusy}>
+                Ngắt kết nối
+              </button>
+            </>
+          ) : (
+            <button type="button" className="btn btn-secondary rec-auth-btn" onClick={handleConnect} disabled={authBusy}>
+              <IconHeadphones size={16} />
+              {authBusy ? 'Đang tạo mã đăng nhập…' : (auth?.pending?.userCode ? 'Tiếp tục đăng nhập Gmail' : 'Kết nối Gmail để cá nhân hoá')}
+            </button>
+          )}
           <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
             <IconRefresh size={16} /> {loading ? 'Đang tải…' : 'Tải lại đề xuất'}
           </button>
@@ -189,11 +277,17 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
           <div className="rec-section-header">
             <div>
               <h2>
+                {section.source === 'personal' && <IconHeadphones size={17} />}
                 {section.source === 'explore' && <IconSpark size={17} />}
                 {section.source === 'home' && <IconYoutube size={17} />}
                 {section.title}
               </h2>
-              <p>{section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music'} · {section.items.length} bài</p>
+              <p>
+                {section.source === 'personal'
+                  ? 'Cá nhân hoá theo tài khoản Gmail đã kết nối'
+                  : (section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music')}
+                {' · '}{section.items.length} bài
+              </p>
             </div>
           </div>
           <div className="shelf-row">
@@ -214,10 +308,20 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
         <div className="callout callout--info">
           <IconHeadphones size={18} />
           <span>
-            Đề xuất được lấy công khai từ <strong>YouTube Music</strong> theo khu vực (không cần đăng nhập Gmail).
-            Bấm <strong>Phát ngay</strong> để nghe qua loa server; nút mũi tên để mở trên YouTube.
+            {auth?.connected
+              ? 'Đề xuất cá nhân hoá đang lấy từ trang chủ YouTube Music của tài khoản Gmail đã kết nối (token lưu trên server, không lộ ra trình duyệt).'
+              : 'Đề xuất đang lấy công khai từ YouTube Music theo khu vực, không cần đăng nhập. Bấm “Kết nối Gmail” để nhận đề xuất cá nhân hoá như trên YouTube của bạn.'}
+            {' '}Bấm <strong>Phát ngay</strong> để nghe qua loa server.
           </span>
         </div>
+      )}
+
+      {authOpen && auth?.pending?.userCode && (
+        <YoutubeAuthModal
+          pending={auth.pending}
+          error={auth.error}
+          onClose={() => setAuthOpen(false)}
+        />
       )}
     </div>
   );

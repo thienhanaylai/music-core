@@ -13,6 +13,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 COPY --chown=node:node src ./src
 COPY --from=frontend-build --chown=node:node /web/dist ./public
+RUN mkdir -p /data && chown -R node:node /data
 USER node
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8090
 EXPOSE 8090
