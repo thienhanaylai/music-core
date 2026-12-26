@@ -52,7 +52,7 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
     if (!uri || busy) return;
     setBusy('play');
     try {
-      await onPlayNow(uri);
+      await onPlayNow(uri, track);
     } catch (err) {
       notify?.(err?.message || 'Không thể phát bài hát.', 'error');
     } finally {

@@ -13,8 +13,6 @@ import {
   IconLogo, IconYoutube, IconDisc, IconQueue, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
 
-const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-
 function getInitialView() {
   const requested = new URLSearchParams(window.location.search).get('view');
   if (requested && ['recommend', 'search', 'local'].includes(requested)) return requested;
@@ -27,6 +25,13 @@ function toDetailTrack(item) {
   const artists = Array.isArray(item.artists)
     ? item.artists.map(artist => (typeof artist === 'string' ? artist : artist?.name)).filter(Boolean)
     : [];
+  const uriValue = String(item.uri || '');
+  let thumbnail = item.thumbnail || item.album?.images?.[0]?.uri || null;
+  if (!thumbnail && uriValue.startsWith('youtube:video')) {
+    const videoMatch = /^youtube:video(?::([A-Za-z0-9_-]{11})|\/.+\.([A-Za-z0-9_-]{11}))$/.exec(uriValue);
+    const videoId = videoMatch?.[1] || videoMatch?.[2];
+    if (videoId) thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  }
   return {
     ...item,
     id: item.id || item.uri || item.url || item.name,
@@ -37,8 +42,8 @@ function toDetailTrack(item) {
     durationSeconds: Number.isFinite(item.durationSeconds)
       ? item.durationSeconds
       : (Number.isFinite(item.length) ? Math.round(item.length / 1000) : null),
-    thumbnail: item.thumbnail || item.album?.images?.[0]?.uri || null,
-    source: item.source || (String(item.uri || '').startsWith('local:track:') ? 'local' : 'youtube')
+    thumbnail,
+    source: item.source || (uriValue.startsWith('local:track:') ? 'local' : (uriValue.startsWith('soundcloud:track:') ? 'soundcloud' : 'youtube'))
   };
 }
 
@@ -110,6 +115,18 @@ export default function App() {
     setView('search');
   }, []);
 
+  const openCurrentTrackDetail = useCallback(() => {
+    const track = player?.track;
+    if (!track) return;
+    const historyItem = history.played.find(entry => entry.uri === track.uri);
+    openTrackDetail({
+      ...track,
+      thumbnail: track.thumbnail || historyItem?.thumbnail || null,
+      album: track.album || historyItem?.album || null,
+      source: track.source || historyItem?.source
+    });
+  }, [player?.track, history.played, openTrackDetail]);
+
   const handleInstallClick = useCallback(async () => {
     if (!installPrompt) {
       setShowInstallHelp(true);
@@ -130,12 +147,27 @@ export default function App() {
     try {
       const data = await api('/player');
       if (data && typeof data === 'object') {
-        setPlayer(prev => ({
-          state: data.state || 'stopped',
-          track: data.track || null,
-          positionMs: Number.isFinite(data.positionMs) ? data.positionMs : 0,
-          volume: Number.isFinite(data.volume) ? data.volume : prev.volume
-        }));
+        setPlayer(prev => {
+          const incoming = data.track || null;
+          let track = incoming;
+          if (incoming && prev.track && prev.track.uri === incoming.uri) {
+            track = {
+              ...prev.track,
+              ...incoming,
+              thumbnail: incoming.thumbnail || prev.track.thumbnail || null,
+              source: incoming.source || prev.track.source,
+              durationSeconds: Number.isFinite(incoming.durationSeconds) ? incoming.durationSeconds : prev.track.durationSeconds,
+              isLive: incoming.isLive ?? prev.track.isLive,
+              isPlaylist: incoming.isPlaylist ?? prev.track.isPlaylist
+            };
+          }
+          return {
+            state: data.state || 'stopped',
+            track,
+            positionMs: Number.isFinite(data.positionMs) ? data.positionMs : 0,
+            volume: Number.isFinite(data.volume) ? data.volume : prev.volume
+          };
+        });
         setMopidy(prev => (prev.status === 'offline' ? { ...prev, status: 'online' } : prev));
       }
     } catch {
@@ -213,7 +245,7 @@ export default function App() {
         refreshQueue();
         refreshOptions();
         checkReady();
-      }, 180);
+      }, 30);
     };
     const events = [
       'tracklist_changed', 'playback_state_changed', 'track_playback_started', 'track_playback_ended',
@@ -231,7 +263,6 @@ export default function App() {
   const runPlayerAction = useCallback(async (path, body) => {
     try {
       await api(path, body === undefined ? { method: 'POST' } : { method: 'POST', body });
-      await sleep(140);
       await Promise.all([refreshPlayer(), refreshQueue()]);
     } catch (err) {
       notify(err?.message || 'Thao tác trình phát thất bại.', 'error');
@@ -284,13 +315,17 @@ export default function App() {
 
   const handleQueuePlay = useCallback(async tlid => {
     try {
+      const item = queue.find(entry => entry.tlid === tlid)?.track;
+      if (item?.uri) {
+        setPlayer(prev => ({ ...prev, state: 'playing', positionMs: 0, track: item }));
+      }
       await api('/player/play', { method: 'POST', body: { tlid } });
-      await sleep(140);
       await Promise.all([refreshPlayer(), refreshQueue()]);
     } catch (err) {
       notify(err?.message || 'Không thể phát bài này.', 'error');
+      refreshPlayer();
     }
-  }, [notify, refreshPlayer, refreshQueue]);
+  }, [queue, notify, refreshPlayer, refreshQueue]);
 
   const handleRemove = useCallback(async tlid => {
     try {
@@ -324,16 +359,45 @@ export default function App() {
     }
   }, [options, refreshOptions, notify]);
 
-  const handlePlayNow = useCallback(async uri => {
-    const added = await api('/queue', { method: 'POST', body: { uri } });
-    const tlid = Array.isArray(added) && added[0]?.tlid;
-    if (Number.isInteger(tlid)) {
-      await api('/player/play', { method: 'POST', body: { tlid } });
+  const handlePlayNow = useCallback(async (uri, meta) => {
+    const previousUri = player?.track?.uri;
+    if (meta) {
+      const title = meta.title || meta.name || 'Đang phát';
+      const durationSeconds = Number.isFinite(meta.durationSeconds)
+        ? meta.durationSeconds
+        : (Number.isFinite(meta.length) ? meta.length / 1000 : null);
+      const uriValue = String(uri || '');
+      const inferredSource = uriValue.startsWith('soundcloud:track:')
+        ? 'soundcloud'
+        : (uriValue.startsWith('local:track:') ? 'local' : 'youtube');
+      setPlayer(prev => ({
+        ...prev,
+        state: 'playing',
+        positionMs: 0,
+        track: {
+          uri,
+          name: title,
+          artists: Array.isArray(meta.artists) ? meta.artists : [],
+          album: meta.album?.name || meta.album || null,
+          length: durationSeconds !== null ? Math.round(durationSeconds * 1000) : null,
+          durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : null,
+          thumbnail: meta.thumbnail || meta.album?.images?.[0]?.uri || null,
+          source: meta.source || inferredSource,
+          isLive: Boolean(meta.isLive),
+          isPlaylist: Boolean(meta.isPlaylist)
+        }
+      }));
     }
-    await sleep(160);
-    await Promise.all([refreshQueue(), refreshPlayer()]);
-    notify('Đang phát bài hát trên loa server.', 'success');
-  }, [refreshQueue, refreshPlayer, notify]);
+    try {
+      const added = await api('/player/play', { method: 'POST', body: { uri } });
+      await Promise.all([refreshQueue(), refreshPlayer()]);
+      notify('Đang phát bài hát trên loa server.', 'success');
+      return added;
+    } catch (err) {
+      if (previousUri !== uri || meta) refreshPlayer();
+      throw err;
+    }
+  }, [player?.track?.uri, refreshQueue, refreshPlayer, notify]);
 
   const handleAddToQueue = useCallback(async uri => {
     await api('/queue', { method: 'POST', body: { uri } });
@@ -344,7 +408,7 @@ export default function App() {
   const handlePlayHistoryItem = useCallback(async item => {
     if (!item?.uri) return;
     try {
-      await handlePlayNow(item.uri);
+      await handlePlayNow(item.uri, item);
       refreshHistory();
     } catch (err) {
       notify(err?.message || 'Không thể phát lại bài này.', 'error');
@@ -527,6 +591,7 @@ export default function App() {
         onPrev={handlePrev}
         onSeek={handleSeek}
         onVolume={handleVolume}
+        onOpenTrackDetail={openCurrentTrackDetail}
       />
 
       {showInstallHelp && (

@@ -56,12 +56,12 @@ export default function LocalLibrary({ notify, onPlayNow, onAddToQueue, onOpenDe
     inputRef.current?.focus();
   }
 
-  async function handleAction(uri, action) {
+  async function handleAction(item, action) {
     if (busyUri) return;
-    setBusyUri(uri);
+    setBusyUri(item.uri);
     try {
-      if (action === 'play') await onPlayNow(uri);
-      else await onAddToQueue(uri);
+      if (action === 'play') await onPlayNow(item.uri, item);
+      else await onAddToQueue(item.uri);
     } catch (err) {
       notify(err?.message || 'Thao tác thất bại.', 'error');
     } finally {
@@ -165,7 +165,7 @@ export default function LocalLibrary({ notify, onPlayNow, onAddToQueue, onOpenDe
                   type="button"
                   className="btn btn-primary"
                   disabled={Boolean(busyUri)}
-                  onClick={() => handleAction(item.uri, 'play')}
+                  onClick={() => handleAction(item, 'play')}
                 >
                   {busyUri === item.uri ? <span className="spinner spinner--dark" /> : <IconPlay size={16} />}
                   Phát ngay
@@ -174,7 +174,7 @@ export default function LocalLibrary({ notify, onPlayNow, onAddToQueue, onOpenDe
                   type="button"
                   className="btn btn-secondary"
                   disabled={Boolean(busyUri)}
-                  onClick={() => handleAction(item.uri, 'add')}
+                  onClick={() => handleAction(item, 'add')}
                 >
                   <IconPlus size={16} /> Thêm vào hàng đợi
                 </button>

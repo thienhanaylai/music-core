@@ -300,6 +300,7 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     rpc: async (method,params) => {
       calls.push({method,params});
       if(method === 'core.library.lookup') return {[sampleUri]: [{uri:sampleUri}], 'youtube:video:abcdefghijk': [{uri:'youtube:video:abcdefghijk'}]};
+      if(method === 'core.tracklist.add') return [{tlid: 7, track: {uri: params?.uris?.[0]}}];
       if(method.startsWith('core.tracklist.get_')) return false;
       return true;
     },
@@ -340,6 +341,9 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.equal((await write('PUT','/api/v1/player/volume',{volume:40})).statusCode,200);
   assert.equal(calls.at(-1).params.volume,40);
   assert.equal((await write('POST','/api/v1/player/play',{})).statusCode,200);
+  assert.equal((await write('POST','/api/v1/player/play',{uri:'youtube:video:abcdefghijk'})).statusCode,200);
+  assert.equal(calls.at(-2).method,'core.tracklist.add');
+  assert.deepEqual(calls.at(-1).params,{tlid:7});
   assert.equal((await write('DELETE','/api/v1/queue/12')).statusCode,200);
   assert.deepEqual(calls.at(-1).params,{criteria:{tlid:[12]}});
   const options = await request('/api/v1/queue/options');

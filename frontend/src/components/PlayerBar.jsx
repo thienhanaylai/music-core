@@ -5,16 +5,23 @@ import {
   IconPlay, IconPause, IconStop, IconNext, IconPrev, IconVolume, IconMute, IconMusic, IconDisc, IconEqualizer
 } from '../icons';
 
-export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev, onSeek, onVolume }) {
+export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev, onSeek, onVolume, onOpenTrackDetail }) {
   const track = player?.track || null;
   const state = player?.state || 'stopped';
   const durationMs = trackDurationMs(track);
   const positionMs = Number.isFinite(player?.positionMs) ? player.positionMs : 0;
+  const thumbnail = track?.thumbnail || track?.album?.images?.[0]?.uri || null;
+  const canOpenDetail = Boolean(track && onOpenTrackDetail);
 
   const [seekValue, setSeekValue] = useState(0);
   const [seeking, setSeeking] = useState(false);
   const [volume, setVolume] = useState(Number.isFinite(player?.volume) ? player.volume : 0);
   const [eqOpen, setEqOpen] = useState(false);
+  const [artBroken, setArtBroken] = useState(false);
+
+  useEffect(() => {
+    setArtBroken(false);
+  }, [thumbnail]);
 
   useEffect(() => {
     if (!seeking) setSeekValue(Math.min(Math.max(positionMs, 0), durationMs || 0));
@@ -39,15 +46,28 @@ export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev,
   return (
     <footer className="player-bar" aria-label="Trình phát nhạc">
       <div className="player-track">
-        <div className={`player-art ${state === 'playing' ? 'is-playing' : ''}`} aria-hidden="true">
-          {track ? <IconDisc size={30} /> : <IconMusic size={26} />}
-        </div>
-        <div className="player-track-info">
-          <div className="player-track-title" title={trackTitle(track)}>{track ? trackTitle(track) : 'Chưa phát bài nào'}</div>
-          <div className="player-track-sub" title={trackArtists(track)}>
-            {track ? trackArtists(track) : 'Chọn một bài trong Thư viện local để bắt đầu'}
-          </div>
-        </div>
+        <button
+          type="button"
+          className="player-track-main"
+          onClick={() => { if (canOpenDetail) onOpenTrackDetail(); }}
+          disabled={!canOpenDetail}
+          title={canOpenDetail ? 'Mở chi tiết bài đang phát' : undefined}
+          aria-label={canOpenDetail ? `Mở chi tiết bài đang phát: ${trackTitle(track)}` : 'Chưa có bài đang phát'}
+        >
+          <span className={`player-art ${state === 'playing' ? 'is-playing' : ''}`} aria-hidden="true">
+            {track ? (
+              thumbnail && !artBroken ? (
+                <img src={thumbnail} alt="" referrerPolicy="no-referrer" onError={() => setArtBroken(true)} />
+              ) : <IconDisc size={30} />
+            ) : <IconMusic size={26} />}
+          </span>
+          <span className="player-track-info">
+            <span className="player-track-title" title={trackTitle(track)}>{track ? trackTitle(track) : 'Chưa phát bài nào'}</span>
+            <span className="player-track-sub" title={trackArtists(track)}>
+              {track ? trackArtists(track) : 'Chọn một bài trong Thư viện local để bắt đầu'}
+            </span>
+          </span>
+        </button>
         <span className={`state-pill state-pill--${state}`}>{stateLabel}</span>
       </div>
 

@@ -210,8 +210,20 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
   app.delete('/api/v1/queue/:tlid', {
     schema: { params: { type: 'object', required: ['tlid'], properties: { tlid: { type: 'integer', minimum: 0 } } } }
   }, request => mopidy.rpc('core.tracklist.remove', { criteria: { tlid: [request.params.tlid] } }));
-  app.post('/api/v1/player/play', { schema: bodySchema({ tlid: { type: 'integer', minimum: 0 } }, []) },
-    request => mopidy.rpc('core.playback.play', request.body.tlid === undefined ? {} : { tlid: request.body.tlid }));
+  app.post('/api/v1/player/play', { schema: bodySchema({ tlid: { type: 'integer', minimum: 0 }, uri: { type: 'string', maxLength: 2048 } }, []) },
+    async request => {
+      if (request.body.uri !== undefined) {
+        const uri = playableUri(request.body.uri);
+        // One round-trip to Mopidy: tracklist.add resolves metadata (cached by the
+        // backend and reused by translate_uri) then playback starts immediately.
+        const added = await mopidy.rpc('core.tracklist.add', { uris: [uri] });
+        if (!Array.isArray(added) || added.length === 0) throw new AppError(404, 'TRACK_NOT_FOUND', 'Track not found in library');
+        const tlid = added[0]?.tlid;
+        await mopidy.rpc('core.playback.play', Number.isInteger(tlid) ? { tlid } : {});
+        return added;
+      }
+      return mopidy.rpc('core.playback.play', request.body.tlid === undefined ? {} : { tlid: request.body.tlid });
+    });
   for (const verb of ['pause', 'resume', 'stop', 'next', 'previous']) {
     app.post('/api/v1/player/' + verb, () => mopidy.rpc('core.playback.' + verb));
   }

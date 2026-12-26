@@ -277,7 +277,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
     setBusyKey(key);
     try {
       const uri = youtubeVideoUri(item);
-      if (action === 'play') await onPlayNow(uri);
+      if (action === 'play') await onPlayNow(uri, item);
       else await onAddToQueue(uri);
     } catch (err) {
       notify(err?.message || 'Thao tác phát nhạc thất bại.', 'error');

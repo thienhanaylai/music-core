@@ -265,7 +265,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     setBusyId(item.id);
     try {
       const uri = mediaUri(item);
-      if (action === 'play') await onPlayNow(uri);
+      if (action === 'play') await onPlayNow(uri, item);
       else await onAddToQueue(uri);
     } catch (err) {
       notify(err?.message || 'Thao tác phát nhạc thất bại.', 'error');
