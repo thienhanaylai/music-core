@@ -3661,6 +3661,32 @@ code {
 }
 
 /* ===== Search pagination / load more ===== */
+.rec-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0 20px;
+}
+
+.rec-more-btn {
+  justify-content: center;
+  min-width: 240px;
+  min-height: 42px;
+}
+
+.rec-end-note {
+  padding: 6px 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+.rec-more-error {
+  color: #ff9aa4;
+  font-size: 0.78rem;
+  text-align: center;
+}
 .search-more {
   display: flex;
   flex-direction: column;
@@ -3688,7 +3714,8 @@ code {
 }
 
 @media (max-width: 860px) {
-  .search-more-btn {
+  .search-more-btn,
+  .rec-more-btn {
     width: 100%;
   }
 }

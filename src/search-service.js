@@ -101,17 +101,19 @@ export class SearchService {
     this.inflight.set(key, pending);
     return { ...(await pending), cache: 'MISS' };
   }
-  async recommendations() {
+  async recommendations(cursor = null) {
     const suffix = typeof this.provider.cacheKeySuffix === 'function' ? this.provider.cacheKeySuffix() : 'anon';
-    const key = '__recommendations__:' + suffix;
+    const cleanCursor = typeof cursor === 'string' && cursor.trim() ? cursor.trim() : null;
+    const key = `__recommendations__:${suffix}:${cleanCursor || 'first'}`;
     const existing = this.cache.get(key);
     if (existing !== undefined) {
       this.stats.hit++;
-      return { sections: existing, cache: 'HIT' };
+      if (Array.isArray(existing)) return { sections: existing, nextCursor: null, cache: 'HIT' };
+      return { sections: existing.sections, nextCursor: existing.nextCursor ?? null, cache: 'HIT' };
     }
     if (this.inflight.has(key)) {
       this.stats.coalesced++;
-      return { sections: await this.inflight.get(key), cache: 'COALESCED' };
+      return { ...(await this.inflight.get(key)), cache: 'COALESCED' };
     }
     if (this.inflight.size >= this.config.concurrency) {
       this.stats.busy++;
@@ -120,17 +122,20 @@ export class SearchService {
     this.stats.miss++;
     const pending = Promise.resolve().then(async () => {
       if (typeof this.provider.recommendations !== 'function') throw new Error('Recommendations not supported');
-      const sections = await this.provider.recommendations();
+      const raw = await this.provider.recommendations(undefined, cleanCursor);
+      const sections = Array.isArray(raw) ? raw : raw?.sections;
       if (!Array.isArray(sections)) throw new Error('Invalid provider response');
-      this.cache.set(key, sections, this.config.recommendTtl ?? 900000);
-      return sections;
+      const nextCursor = !Array.isArray(raw) && typeof raw?.nextCursor === 'string' && raw.nextCursor ? raw.nextCursor : null;
+      const result = { sections, nextCursor };
+      this.cache.set(key, result, this.config.recommendTtl ?? 900000);
+      return result;
     }).catch(error => {
       this.stats.errors++;
       if (error instanceof AppError) throw error;
       throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube recommendations are unavailable');
     }).finally(() => this.inflight.delete(key));
     this.inflight.set(key, pending);
-    return { sections: await pending, cache: 'MISS' };
+    return { ...(await pending), cache: 'MISS' };
   }
   authStatus() {
     if (typeof this.provider.authStatus === 'function') return this.provider.authStatus();

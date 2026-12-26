@@ -12,7 +12,7 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /api/v1/ready | — | {mopidy: version} |
 | GET | /api/v1/search | q (2–240 ký tự), limit 1–25 (default 15), cursor (tuỳ chọn), source (`youtube` mặc định hoặc `soundcloud`) | {items,nextCursor,hasMore,source,cache,elapsedMs} — lần đầu trả kèm `nextCursor`; truyền lại `cursor` để tải trang tiếp theo |
 | GET | /api/v1/suggest | q, limit | {items: string[],cache,elapsedMs} |
-| GET | /api/v1/recommendations | — | {sections:[{id,title,source:personal|interest|explore|home,description?,items}],personalized,cache,elapsedMs} (mỗi mục tối đa 25 bài, cache 15 phút; khi Gmail đã kết nối, các mục `source:personal` lấy từ YouTube TV client) |
+| GET | /api/v1/recommendations | — (hoặc `?cursor=more-1|more-2`) | {sections:[{id,title,source:personal|interest|explore|home,description?,items}],nextCursor,personalized,cache,elapsedMs} (mỗi mục tối đa 25 bài, cache 15 phút; khi Gmail đã kết nối, các mục `source:personal` lấy từ YouTube TV client; truyền `nextCursor` để tải thêm các mục đề xuất mở rộng) |
 | GET | /api/v1/youtube/auth | — | {connected,pending,error} |
 | GET | /api/v1/history | — | {searches:[{query,source,at}],played:[{uri,id,title,artists,album,durationSeconds,thumbnail,source,url,playedAt,plays}]} |
 | POST | /api/v1/history/played | {uri,title?,artists?,durationSeconds?,thumbnail?,album?} | ghi thủ công một bài đã phát, trả về toàn bộ lịch sử (tự động ghi qua Mopidy event `track_playback_started`) |

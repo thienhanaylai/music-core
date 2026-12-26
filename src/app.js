@@ -118,9 +118,19 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
   app.get('/api/v1/youtube/auth', async () => search.authStatus());
   app.post('/api/v1/youtube/auth/start', async () => search.startAuth());
   app.post('/api/v1/youtube/auth/logout', async () => search.logoutAuth());
-  app.get('/api/v1/recommendations', async (request, reply) => {
+  app.get('/api/v1/recommendations', {
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: {
+          cursor: { type: 'string', pattern: '^[a-z0-9-]{1,32}$' }
+        },
+        additionalProperties: false
+      }
+    }
+  }, async (request, reply) => {
     const start = performance.now();
-    const result = await search.recommendations();
+    const result = await search.recommendations(request.query.cursor ?? null);
     const elapsedMs = Number((performance.now() - start).toFixed(3));
     reply.header('X-Cache', result.cache);
     reply.header('Server-Timing', `recommendations;dur=${elapsedMs}`);

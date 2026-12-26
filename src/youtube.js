@@ -15,6 +15,31 @@ export const INTEREST_TOPICS = [
   { id: 'tiktok', title: 'TikTok', query: 'TikTok viral songs', secondaryQuery: 'nhạc TikTok', description: 'Nhạc viral TikTok đang hot' }
 ];
 
+const EXTRA_RECOMMENDATION_PAGES = {
+  'more-1': {
+    nextCursor: 'more-2',
+    topics: [
+      { id: 'extra-viet', title: 'Nhạc Việt', query: 'nhạc Việt hay nhất', description: 'Nhạc Việt được yêu thích' },
+      { id: 'extra-tre', title: 'Nhạc trẻ', query: 'nhạc trẻ mới nhất', description: 'Nhạc trẻ cập nhật' },
+      { id: 'extra-piano', title: 'Piano', query: 'nhạc piano chill', description: 'Piano thư giãn' },
+      { id: 'extra-edm', title: 'EDM', query: 'EDM remix hot', description: 'EDM & remix sôi động' },
+      { id: 'extra-bolero', title: 'Bolero', query: 'bolero trữ tình hay nhất', description: 'Bolero trữ tình' },
+      { id: 'extra-rap', title: 'Rap Việt', query: 'rap việt hot', description: 'Rap Việt thịnh hành' }
+    ]
+  },
+  'more-2': {
+    nextCursor: null,
+    topics: [
+      { id: 'extra-kpop', title: 'K-Pop', query: 'K-pop hits 2026', description: 'K-Pop thịnh hành' },
+      { id: 'extra-cpop', title: 'Nhạc Hoa', query: 'nhạc Hoa hay nhất', description: 'Nhạc Hoa được yêu thích' },
+      { id: 'extra-acoustic', title: 'Acoustic', query: 'acoustic chill', description: 'Acoustic mộc mạc' },
+      { id: 'extra-indie', title: 'Indie', query: 'indie Việt', description: 'Indie Việt' },
+      { id: 'extra-jazz', title: 'Jazz', query: 'jazz cafe', description: 'Jazz quán cà phê' },
+      { id: 'extra-chill', title: 'Chill', query: 'nhạc chill cuối tuần', description: 'Chill cuối tuần' }
+    ]
+  }
+};
+
 export function normalizeMusicResults(result, limit) {
   const candidates = [];
   const add = item => {
@@ -921,7 +946,35 @@ export class YoutubeMetadataProvider {
     }
   }
 
-  async recommendations(limitPerSection = 25) {
+  async _extraRecommendations(cursor, limitPerSection) {
+    const page = EXTRA_RECOMMENDATION_PAGES[cursor];
+    if (!page) throw new AppError(400, 'BAD_CURSOR', 'Trang đề xuất không hợp lệ hoặc đã hết.');
+    const results = await mapLimit(page.topics, 6, async topic => {
+      try {
+        const items = await this._htmlTopicItems(topic, limitPerSection);
+        return { topic, items };
+      } catch (error) {
+        console.warn(`[youtube] extra topic ${topic.id} failed: ${describeError(error)}`);
+        return { topic, items: [] };
+      }
+    });
+    const sections = [];
+    for (const { topic, items } of results) {
+      if (items.length === 0) continue;
+      sections.push({
+        id: `interest-${topic.id}`,
+        title: topic.title,
+        source: 'interest',
+        description: topic.description,
+        query: topic.query,
+        items
+      });
+    }
+    return { sections, nextCursor: page.nextCursor || null };
+  }
+
+  async recommendations(limitPerSection = 25, cursor = null) {
+    if (cursor) return this._extraRecommendations(cursor, limitPerSection);
     const buckets = { interest: [], explore: [], home: [] };
     const seenTitles = new Set();
     const failures = [];
@@ -1016,6 +1069,6 @@ export class YoutubeMetadataProvider {
       if (failures[0] instanceof AppError) throw failures[0];
       throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube recommendations are unavailable');
     }
-    return sections;
+    return { sections, nextCursor: 'more-1' };
   }
 }
