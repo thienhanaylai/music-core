@@ -7,7 +7,7 @@ from urllib.parse import unquote
 import pykka
 import yt_dlp
 from mopidy import backend
-from mopidy.models import Image, SearchResult, Track
+from mopidy.models import Artist, Image, SearchResult, Track
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +26,9 @@ _YTDL_OPTS = {
     "cachedir": False,
     "nocheckcertificate": False,
 }
-_URL_TTL_SECONDS = 1800
-_url_lock = threading.Lock()
-_url_cache = {}  # video_id -> (audio_url, expires_monotonic)
+_INFO_TTL_SECONDS = 1800
+_info_lock = threading.Lock()
+_info_cache = {}  # video_id -> (info dict, expires_monotonic)
 
 
 def _parse_uri(uri):
@@ -46,13 +46,13 @@ def _parse_uri(uri):
     return video_id, title
 
 
-def _extract_audio_url(video_id):
+def _extract_audio_info(video_id):
     now = time.monotonic()
-    cached = _url_cache.get(video_id)
+    cached = _info_cache.get(video_id)
     if cached and cached[1] > now:
         return cached[0]
-    with _url_lock:
-        cached = _url_cache.get(video_id)
+    with _info_lock:
+        cached = _info_cache.get(video_id)
         if cached and cached[1] > time.monotonic():
             return cached[0]
         url = f"https://www.youtube.com/watch?v={video_id}"
@@ -64,16 +64,16 @@ def _extract_audio_url(video_id):
                 return None
             info = entries[0]
         audio_url = info.get("url")
-        if audio_url:
-            _url_cache[video_id] = (audio_url, time.monotonic() + _URL_TTL_SECONDS)
-        return audio_url
-
-
-def _prefetch_audio_url(video_id):
-    try:
-        _extract_audio_url(video_id)
-    except Exception as exc:
-        logger.debug("YouTube audio prefetch failed for %s: %s", video_id, exc)
+        if not audio_url:
+            return None
+        result = {
+            "url": audio_url,
+            "title": info.get("title"),
+            "uploader": info.get("uploader") or info.get("channel"),
+            "duration": info.get("duration"),
+        }
+        _info_cache[video_id] = (result, time.monotonic() + _INFO_TTL_SECONDS)
+        return result
 
 
 class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
@@ -86,13 +86,24 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
         return SearchResult(uri="youtube:search", tracks=[])
 
     def lookup(self, uri):
-        video_id, title = _parse_uri(uri)
+        video_id, uri_title = _parse_uri(uri)
         if not video_id:
             return []
-        cached = _url_cache.get(video_id)
-        if not cached or cached[1] <= time.monotonic():
-            threading.Thread(target=_prefetch_audio_url, args=(video_id,), daemon=True).start()
-        return [Track(uri=uri, name=title or f"YouTube video {video_id}")]
+        info = None
+        try:
+            info = _extract_audio_info(video_id)
+        except Exception as exc:
+            logger.error("YouTube metadata resolve failed for %s: %s", video_id, exc)
+        artists = []
+        length = None
+        if info:
+            if info.get("uploader"):
+                artists = [Artist(name=str(info["uploader"]))]
+            duration = info.get("duration")
+            if isinstance(duration, (int, float)) and duration > 0:
+                length = int(duration * 1000)
+        name = uri_title or (info.get("title") if info else None) or f"YouTube video {video_id}"
+        return [Track(uri=uri, name=name, artists=artists, length=length)]
 
     def get_images(self, uris):
         images = {}
@@ -117,10 +128,11 @@ class YouTubeBridgePlaybackProvider(backend.PlaybackProvider):
         if not video_id:
             return None
         try:
-            audio_url = _extract_audio_url(video_id)
+            info = _extract_audio_info(video_id)
         except Exception as exc:
             logger.error("YouTube audio resolve failed for %s: %s", video_id, exc)
             return None
+        audio_url = info.get("url") if info else None
         if not audio_url:
             logger.error("YouTube audio resolve returned no URL for %s", video_id)
         return audio_url
