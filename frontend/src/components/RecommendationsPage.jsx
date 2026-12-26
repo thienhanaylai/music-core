@@ -118,7 +118,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
     try {
       const status = await api('/youtube/auth');
       setAuth(status);
-      if (status?.pending?.userCode) setAuthOpen(true);
     } catch {
       /* keep disconnected state */
     }
