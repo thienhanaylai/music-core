@@ -4,7 +4,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     gstreamer1.0-plugins-ugly gstreamer1.0-libav alsa-utils ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /var/lib/mopidy /media/music \
-    && chown -R mopidy:mopidy /var/lib/mopidy
+    && chown -R mopidy:audio /var/lib/mopidy
 COPY mopidy.conf /etc/mopidy/mopidy.conf
 USER mopidy
 EXPOSE 6680
