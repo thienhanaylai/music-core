@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions, normalizeFeedShelf } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { createServer } from 'node:http';
@@ -70,6 +70,39 @@ test('feed shelf normalization supports trending/home items and fallback thumbna
   assert.equal(items[1].thumbnail, 'https://i.ytimg.com/vi/lmnopqrstuv/mqdefault.jpg');
   assert.equal(items[1].durationSeconds, 185);
   assert.deepEqual(items[1].artists, ['Creator']);
+});
+
+test('HTML search fallback extracts video results from ytInitialData', () => {
+  const payload = {
+    contents: {
+      twoColumnSearchResultsRenderer: {
+        primaryContents: {
+          sectionListRenderer: {
+            contents: [{ itemSectionRenderer: { contents: [
+              { videoRenderer: {
+                videoId: 'abcdefghijk',
+                title: { runs: [{ text: 'Lofi chill test' }] },
+                ownerText: { runs: [{ text: 'Test Channel' }] },
+                lengthText: { simpleText: '3:05' },
+                thumbnail: { thumbnails: [{ url: 'https://example.com/thumb.jpg', width: 360 }] }
+              } },
+              { videoRenderer: { videoId: 'bad', title: { simpleText: 'Ignored' } } }
+            ] } }]
+          }
+        }
+      }
+    }
+  };
+  const html = `<html><script>var ytInitialData = ${JSON.stringify(payload)};<\/script></html>`;
+  const items = normalizeHtmlSearchResults(html, 10);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].id, 'abcdefghijk');
+  assert.equal(items[0].title, 'Lofi chill test');
+  assert.deepEqual(items[0].artists, ['Test Channel']);
+  assert.equal(items[0].durationSeconds, 185);
+  assert.equal(items[0].thumbnail, 'https://example.com/thumb.jpg');
+  assert.equal(items[0].playback, 'youtube');
+  assert.deepEqual(normalizeHtmlSearchResults('<html>blocked</html>', 10), []);
 });
 
 test('playable URI accepts local tracks and YouTube video URIs only', () => {

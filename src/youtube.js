@@ -122,15 +122,140 @@ export function normalizeFeedShelf(items, limit) {
   return results;
 }
 
+const HTML_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+  'Accept': 'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8',
+  'Accept-Language': 'vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7'
+};
+
+function describeError(error) {
+  const name = error?.name || 'Error';
+  const message = String(error?.message || error || 'unknown error').replace(/\s+/g, ' ').slice(0, 220);
+  return `${name}: ${message}`;
+}
+
+function isTimeoutError(error) {
+  return error?.name === 'TimeoutError' || error?.name === 'AbortError'
+    || error?.cause?.name === 'TimeoutError' || error?.cause?.name === 'AbortError';
+}
+
+function isForbiddenError(error) {
+  const message = String(error?.message || error || '');
+  return /status code 403|\b403\b|forbidden/i.test(message);
+}
+
+function initialDataFromHtml(html) {
+  const marker = 'ytInitialData = ';
+  const markerIndex = html.indexOf(marker);
+  if (markerIndex >= 0) {
+    const start = markerIndex + marker.length;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let index = start; index < html.length; index++) {
+      const char = html[index];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (char === '\\') escaped = true;
+        else if (char === '"') inString = false;
+      } else if (char === '"') {
+        inString = true;
+      } else if (char === '{') {
+        depth++;
+      } else if (char === '}') {
+        depth--;
+        if (depth === 0) {
+          try { return JSON.parse(html.slice(start, index + 1)); }
+          catch { return null; }
+        }
+      }
+    }
+    return null;
+  }
+  const match = html.match(/ytInitialData"?\s*:\s*(\{[\s\S]*?\})\s*,\s*"ytInitialPlayerResponse"/);
+  if (!match) return null;
+  try { return JSON.parse(match[1]); } catch { return null; }
+}
+
+export function normalizeHtmlSearchResults(html, limit = 15) {
+  const data = initialDataFromHtml(String(html || ''));
+  if (!data) return [];
+  const results = [];
+  const seen = new Set();
+  const stack = [data];
+  let visited = 0;
+  while (stack.length > 0 && results.length < limit && visited < 100000) {
+    const node = stack.pop();
+    if (!node || typeof node !== 'object') continue;
+    if (Array.isArray(node)) {
+      for (let index = node.length - 1; index >= 0; index--) stack.push(node[index]);
+      continue;
+    }
+    visited++;
+    const video = node.videoRenderer;
+    if (video && typeof video === 'object') {
+      const id = video.videoId;
+      const title = (video.title?.runs ?? []).map(part => part?.text ?? '').join('') || video.title?.simpleText || '';
+      if (videoIdPattern.test(id ?? '') && title.trim() && !seen.has(id)) {
+        seen.add(id);
+        const thumbnails = video.thumbnail?.thumbnails;
+        const thumbUrl = Array.isArray(thumbnails)
+          ? [...thumbnails].reverse().find(t => typeof t?.url === 'string' && t.url.startsWith('https://'))?.url
+          : null;
+        const artist = video.ownerText?.runs?.[0]?.text
+          || video.longBylineText?.runs?.[0]?.text
+          || video.shortBylineText?.runs?.[0]?.text
+          || video.ownerText?.simpleText
+          || null;
+        const lengthText = video.lengthText?.simpleText || video.lengthText?.runs?.map(part => part?.text ?? '').join('') || '';
+        results.push({
+          source: 'youtube',
+          id,
+          title: title.trim().slice(0, 500),
+          artists: artist ? [String(artist).slice(0, 200)] : [],
+          album: null,
+          durationSeconds: durationSecondsOf(lengthText),
+          thumbnail: thumbUrl || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+          url: 'https://www.youtube.com/watch?v=' + id,
+          playback: 'youtube'
+        });
+      }
+    }
+    const values = Object.values(node);
+    for (let index = values.length - 1; index >= 0; index--) {
+      const value = values[index];
+      if (value && typeof value === 'object') stack.push(value);
+    }
+  }
+  return results;
+}
+
+async function mapLimit(items, limit, worker) {
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const runners = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (nextIndex < items.length) {
+      const index = nextIndex++;
+      results[index] = await worker(items[index], index);
+    }
+  });
+  await Promise.all(runners);
+  return results;
+}
+
 export class YoutubeMetadataProvider {
   constructor(config) {
     this.config = config;
     this.session = null;
     this.sessionClient = null;
+    this.publicSession = null;
     this.credentials = this._loadCredentials();
     this.authPending = null;
     this.authError = null;
     this.authStarting = false;
+    this.searchBlockedUntil = 0;
+    this.htmlSearchCache = new Map();
+    this.topicHtmlCache = new Map();
   }
 
   _loadCredentials() {
@@ -201,28 +326,37 @@ export class YoutubeMetadataProvider {
     });
   }
 
+  _timedFetch() {
+    return (input, init = {}) => {
+      const deadline = AbortSignal.timeout(this.config.timeout);
+      const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
+      return fetch(input, { ...init, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
+    };
+  }
+
+  async _createInnertube() {
+    const { Innertube } = await import('youtubei.js');
+    return Innertube.create({
+      lang: this.config.lang, location: this.config.region,
+      retrieve_player: false, generate_session_locally: true, fetch: this._timedFetch()
+    });
+  }
+
   async client() {
     if (!this.session) {
       this.session = (async () => {
-        const { Innertube } = await import('youtubei.js');
-        const timedFetch = (input, init = {}) => {
-          const deadline = AbortSignal.timeout(this.config.timeout);
-          const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
-          return fetch(input, { ...init, signal: signal ? AbortSignal.any([signal, deadline]) : deadline });
-        };
-        const yt = await Innertube.create({
-          lang: this.config.lang, location: this.config.region,
-          retrieve_player: false, generate_session_locally: true, fetch: timedFetch
-        });
+        const yt = await this._createInnertube();
         this._wireSession(yt);
         this.sessionClient = yt;
         if (this.credentials) {
           try {
             await yt.session.signIn(this.credentials);
-          } catch {
-            this.authError = 'Phiên Gmail đã hết hạn. Vui lòng kết nối lại.';
+          } catch (error) {
+            // Keep the saved token file so a transient network failure can retry after restart.
+            // Clearing it here forced users to reconnect Gmail after every brief outage.
+            console.warn('[youtube] saved Gmail session could not be restored:', describeError(error));
+            this.authError = 'Không thể khôi phục phiên Gmail đã lưu. Vui lòng kết nối lại nếu lỗi kéo dài.';
             this.credentials = null;
-            this._clearCredentials();
           }
         }
         return yt;
@@ -233,6 +367,16 @@ export class YoutubeMetadataProvider {
       });
     }
     return this.session;
+  }
+
+  async publicClient() {
+    if (!this.publicSession) {
+      this.publicSession = this._createInnertube().catch(error => {
+        this.publicSession = null;
+        throw error;
+      });
+    }
+    return this.publicSession;
   }
 
   isAuthenticated() {
@@ -299,17 +443,99 @@ export class YoutubeMetadataProvider {
     return this.authStatus();
   }
 
-  async search(query, limit) {
-    try {
-      const yt = await this.client();
-      const result = await yt.music.search(query, { type: 'song' });
-      return normalizeMusicResults(result, limit);
-    } catch (error) {
-      if (error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.cause?.name === 'TimeoutError' || error?.cause?.name === 'AbortError') {
-        throw new AppError(504, 'YOUTUBE_TIMEOUT', 'YouTube search timed out');
+  _isSearchBlocked() {
+    return Date.now() < this.searchBlockedUntil;
+  }
+
+  _handleSearchFailure(error, context) {
+    const wasBlocked = this._isSearchBlocked();
+    if (isForbiddenError(error)) {
+      this.searchBlockedUntil = Date.now() + 30 * 60 * 1000;
+      if (!wasBlocked) {
+        console.warn(`[youtube] ${context} search returned 403 from YouTube; using HTML fallback for 30 minutes`);
       }
-      throw error;
+    } else if (isTimeoutError(error)) {
+      this.searchBlockedUntil = Date.now() + 10 * 60 * 1000;
+      if (!wasBlocked) {
+        console.warn(`[youtube] ${context} search timed out; using HTML fallback for 10 minutes`);
+      }
+    } else {
+      console.warn(`[youtube] ${context} search failed:`, describeError(error));
     }
+  }
+
+  async _htmlSearch(query, limit = 25) {
+    const key = `${String(query).toLocaleLowerCase('vi')}|${limit}`;
+    const cached = this.htmlSearchCache.get(key);
+    if (cached && cached.expires > Date.now()) return [...cached.items];
+    const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+    const response = await fetch(url, {
+      headers: HTML_HEADERS,
+      signal: AbortSignal.timeout(Math.max(Number(this.config.timeout) || 4000, 9000))
+    });
+    if (!response.ok) {
+      throw new Error(`YouTube HTML search failed with status code ${response.status}`);
+    }
+    const html = await response.text();
+    if (/We're sorry\.\.\.|Sorry\.\.\./.test(html) && !html.includes('ytInitialData')) {
+      throw new Error('YouTube HTML search returned an abuse block page');
+    }
+    const items = normalizeHtmlSearchResults(html, limit);
+    if (items.length > 0) {
+      if (this.htmlSearchCache.size > 120) this.htmlSearchCache.clear();
+      this.htmlSearchCache.set(key, { items, expires: Date.now() + 10 * 60 * 1000 });
+    }
+    return items;
+  }
+
+  async _htmlTopicItems(topic, limit) {
+    const key = `${topic.id}:${limit}`;
+    const cached = this.topicHtmlCache.get(key);
+    if (cached && cached.expires > Date.now()) return [...cached.items];
+    const merged = [];
+    const seen = new Set();
+    const queries = [topic.query, topic.secondaryQuery].filter(Boolean);
+    for (const query of queries) {
+      const items = await this._htmlSearch(query, limit);
+      for (const item of items) {
+        if (seen.has(item.id)) continue;
+        seen.add(item.id);
+        merged.push(item);
+        if (merged.length >= limit) break;
+      }
+      if (merged.length >= limit) break;
+    }
+    if (merged.length > 0) {
+      if (this.topicHtmlCache.size > 40) this.topicHtmlCache.clear();
+      this.topicHtmlCache.set(key, { items: merged, expires: Date.now() + 60 * 60 * 1000 });
+    }
+    return merged;
+  }
+
+  async search(query, limit) {
+    let lastError = null;
+    if (!this._isSearchBlocked()) {
+      try {
+        const yt = await this.client();
+        const result = await yt.music.search(query, { type: 'song' });
+        const items = normalizeMusicResults(result, limit);
+        if (items.length > 0) return items;
+      } catch (error) {
+        lastError = error;
+        this._handleSearchFailure(error, 'Innertube');
+      }
+    }
+    try {
+      const items = await this._htmlSearch(query, limit);
+      if (items.length > 0) return items;
+    } catch (error) {
+      lastError = lastError || error;
+      console.warn('[youtube] HTML search fallback failed:', describeError(error));
+    }
+    if (isTimeoutError(lastError)) {
+      throw new AppError(504, 'YOUTUBE_TIMEOUT', 'YouTube search timed out');
+    }
+    throw lastError || new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube metadata search is unavailable');
   }
 
   async suggest(query, limit) {
@@ -325,89 +551,116 @@ export class YoutubeMetadataProvider {
   }
 
   async recommendations(limitPerSection = 25) {
-    try {
-      const yt = await this.client();
-      const signedIn = Boolean(yt.session.logged_in);
-      const buckets = { personal: [], interest: [], explore: [], home: [] };
-      const seenTitles = new Set();
-      const tasks = [];
-      if (signedIn) tasks.push({ source: 'personal', promise: yt.music.getHomeFeed() });
-      tasks.push({ source: 'explore', promise: yt.music.getExplore() });
-      if (!signedIn) tasks.push({ source: 'home', promise: yt.music.getHomeFeed() });
-      for (const topic of INTEREST_TOPICS) {
-        const queries = [topic.query, topic.secondaryQuery].filter(Boolean);
-        tasks.push({
-          source: 'interest',
-          topic,
-          promise: Promise.allSettled(queries.map(query => yt.music.search(query, { type: 'song' })))
+    const buckets = { personal: [], interest: [], explore: [], home: [] };
+    const seenTitles = new Set();
+    const failures = [];
+    let signedIn = false;
+
+    const addFeedSections = (result, source) => {
+      for (const shelf of result?.sections ?? []) {
+        const title = String(shelf?.header?.title?.toString?.() ?? shelf?.title?.toString?.() ?? '').trim();
+        const items = normalizeFeedShelf(shelf?.contents, limitPerSection);
+        if (!title || items.length === 0) continue;
+        const key = title.toLocaleLowerCase('vi');
+        if (seenTitles.has(key)) continue;
+        seenTitles.add(key);
+        buckets[source].push({
+          id: `${source}-${buckets[source].length + 1}`,
+          title: title.slice(0, 120),
+          source,
+          items
         });
       }
+    };
+
+    const collectFeeds = async (yt, sources) => {
+      const tasks = sources.map(source => ({
+        source,
+        promise: Promise.resolve().then(() => (source === 'explore' ? yt.music.getExplore() : yt.music.getHomeFeed()))
+      }));
       const settled = await Promise.allSettled(tasks.map(task => task.promise));
-      const addFromResult = (result, source) => {
-        for (const shelf of result?.sections ?? []) {
-          const title = String(shelf?.header?.title?.toString?.() ?? shelf?.title?.toString?.() ?? '').trim();
-          const items = normalizeFeedShelf(shelf?.contents, limitPerSection);
-          if (!title || items.length === 0) continue;
-          const key = title.toLocaleLowerCase('vi');
-          if (seenTitles.has(key)) continue;
-          seenTitles.add(key);
-          buckets[source].push({
-            id: `${source}-${buckets[source].length + 1}`,
-            title: title.slice(0, 120),
-            source,
-            items
-          });
-        }
-      };
       settled.forEach((entry, index) => {
-        if (entry.status !== 'fulfilled') return;
         const task = tasks[index];
-        if (task.source === 'interest') {
-          const merged = [];
-          const seenIds = new Set();
-          for (const result of Array.isArray(entry.value) ? entry.value : [entry.value]) {
-            if (!result || result.status !== 'fulfilled') continue;
-            for (const item of normalizeMusicResults(result.value, limitPerSection)) {
-              if (seenIds.has(item.id)) continue;
-              seenIds.add(item.id);
-              merged.push(item);
-              if (merged.length >= limitPerSection) break;
-            }
-            if (merged.length >= limitPerSection) break;
-          }
-          const items = merged;
-          if (items.length === 0) return;
-          const key = task.topic.title.toLocaleLowerCase('vi');
-          if (seenTitles.has(key)) return;
-          seenTitles.add(key);
-          buckets.interest.push({
-            id: `interest-${task.topic.id}`,
-            title: task.topic.title,
-            source: 'interest',
-            description: task.topic.description,
-            query: task.topic.query,
-            items
-          });
+        if (entry.status === 'fulfilled') {
+          addFeedSections(entry.value, task.source);
         } else {
-          addFromResult(entry.value, task.source);
+          failures.push(entry.reason);
+          console.warn(`[youtube] ${task.source} feed failed: ${describeError(entry.reason)}`);
         }
       });
-      const sections = signedIn
-        ? [...buckets.personal, ...buckets.interest, ...buckets.explore]
-        : [...buckets.interest, ...buckets.explore, ...buckets.home];
-      if (sections.length === 0) {
-        const failures = settled.filter(s => s.status === 'rejected').map(s => s.reason);
-        const timeout = failures.find(e => e?.name === 'TimeoutError' || e?.name === 'AbortError' || e?.cause?.name === 'TimeoutError' || e?.cause?.name === 'AbortError');
-        if (timeout) throw new AppError(504, 'YOUTUBE_TIMEOUT', 'YouTube recommendations timed out');
-        throw failures[0] || new Error('No recommendation sections returned');
+    };
+
+    // Taste shelves are fetched from YouTube's public search page when the InnerTube
+    // search endpoint is rate-limited/blocked (HTTP 403), without hammering that API.
+    const topicsPromise = mapLimit(INTEREST_TOPICS, 6, async topic => {
+      try {
+        const items = await this._htmlTopicItems(topic, limitPerSection);
+        return { topic, items };
+      } catch (error) {
+        failures.push(error);
+        console.warn(`[youtube] topic ${topic.id} failed: ${describeError(error)}`);
+        return { topic, items: [] };
       }
-      return sections;
+    });
+
+    let primary = null;
+    try {
+      primary = await this.client();
+      signedIn = Boolean(primary.session?.logged_in);
+      await collectFeeds(primary, signedIn ? ['personal', 'explore'] : ['explore', 'home']);
     } catch (error) {
-      if (error instanceof AppError) throw error;
-      if (error?.name === 'TimeoutError' || error?.name === 'AbortError' || error?.cause?.name === 'TimeoutError' || error?.cause?.name === 'AbortError') {
+      failures.push(error);
+      console.warn(`[youtube] recommendation client failed: ${describeError(error)}`);
+    }
+
+    // If the signed-in Music home feed fails, fall back to the public explore/home feeds
+    // instead of failing the whole recommendations request.
+    if (signedIn && buckets.personal.length === 0 && buckets.explore.length === 0) {
+      try {
+        const anonymous = await this.publicClient();
+        await collectFeeds(anonymous, ['explore', 'home']);
+      } catch (error) {
+        failures.push(error);
+        console.warn(`[youtube] anonymous feed fallback failed: ${describeError(error)}`);
+      }
+    } else if (!primary) {
+      try {
+        const anonymous = await this.publicClient();
+        await collectFeeds(anonymous, ['explore', 'home']);
+      } catch (error) {
+        failures.push(error);
+        console.warn(`[youtube] anonymous client failed: ${describeError(error)}`);
+      }
+    }
+
+    const topicResults = await topicsPromise;
+    for (const { topic, items } of topicResults) {
+      if (items.length === 0) continue;
+      const key = topic.title.toLocaleLowerCase('vi');
+      if (seenTitles.has(key)) continue;
+      seenTitles.add(key);
+      buckets.interest.push({
+        id: `interest-${topic.id}`,
+        title: topic.title,
+        source: 'interest',
+        description: topic.description,
+        query: topic.query,
+        items
+      });
+    }
+
+    const sections = signedIn && buckets.personal.length > 0
+      ? [...buckets.personal, ...buckets.interest, ...buckets.explore, ...buckets.home]
+      : [...buckets.interest, ...buckets.explore, ...buckets.home];
+
+    if (sections.length === 0) {
+      console.warn('[youtube] all recommendation sources failed: ' + failures.map(describeError).join(' | '));
+      if (failures.some(isTimeoutError)) {
         throw new AppError(504, 'YOUTUBE_TIMEOUT', 'YouTube recommendations timed out');
       }
-      throw error;
+      if (failures[0] instanceof AppError) throw failures[0];
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube recommendations are unavailable');
     }
+    return sections;
   }
 }
