@@ -5,6 +5,15 @@ import { AppError } from './errors.js';
 const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
 const textOf = value => typeof value === 'string' ? value : value?.text ?? value?.toString?.() ?? '';
 
+export const INTEREST_TOPICS = [
+  { id: 'lofi', title: 'Lofi chill', query: 'lofi chill', description: 'Nhạc lofi thư giãn, tập trung & ngủ ngon' },
+  { id: 'taynguyensound', title: 'Tây Nguyên Sound', query: 'Tây Nguyên Sound', description: 'Chất nhạc đường phố Tây Nguyên Sound' },
+  { id: 'bancotaima', title: 'Bạn Có Tài Mà', query: 'Bạn Có Tài Mà', description: 'BCTM và những bản hit quen tai' },
+  { id: 'theweeknd', title: 'The Weeknd', query: 'The Weeknd', description: 'Những bản hit của The Weeknd' },
+  { id: 'usuk', title: 'US-UK', query: 'US UK hits', description: 'Nhạc Âu Mỹ thịnh hành' },
+  { id: 'tiktok', title: 'TikTok', query: 'TikTok viral songs', description: 'Nhạc viral TikTok đang hot' }
+];
+
 export function normalizeMusicResults(result, limit) {
   const candidates = [];
   const add = item => {
@@ -319,12 +328,16 @@ export class YoutubeMetadataProvider {
     try {
       const yt = await this.client();
       const signedIn = Boolean(yt.session.logged_in);
-      const tasks = signedIn
-        ? [['personal', yt.music.getHomeFeed()], ['explore', yt.music.getExplore()]]
-        : [['explore', yt.music.getExplore()], ['home', yt.music.getHomeFeed()]];
-      const settled = await Promise.allSettled(tasks.map(([, promise]) => promise));
-      const sections = [];
+      const buckets = { personal: [], interest: [], explore: [], home: [] };
       const seenTitles = new Set();
+      const tasks = [];
+      if (signedIn) tasks.push({ source: 'personal', promise: yt.music.getHomeFeed() });
+      tasks.push({ source: 'explore', promise: yt.music.getExplore() });
+      if (!signedIn) tasks.push({ source: 'home', promise: yt.music.getHomeFeed() });
+      for (const topic of INTEREST_TOPICS) {
+        tasks.push({ source: 'interest', topic, promise: yt.music.search(topic.query, { type: 'song' }) });
+      }
+      const settled = await Promise.allSettled(tasks.map(task => task.promise));
       const addFromResult = (result, source) => {
         for (const shelf of result?.sections ?? []) {
           const title = String(shelf?.header?.title?.toString?.() ?? shelf?.title?.toString?.() ?? '').trim();
@@ -333,8 +346,8 @@ export class YoutubeMetadataProvider {
           const key = title.toLocaleLowerCase('vi');
           if (seenTitles.has(key)) continue;
           seenTitles.add(key);
-          sections.push({
-            id: `${source}-${sections.length + 1}`,
+          buckets[source].push({
+            id: `${source}-${buckets[source].length + 1}`,
             title: title.slice(0, 120),
             source,
             items
@@ -342,8 +355,29 @@ export class YoutubeMetadataProvider {
         }
       };
       settled.forEach((entry, index) => {
-        if (entry.status === 'fulfilled') addFromResult(entry.value, tasks[index][0]);
+        if (entry.status !== 'fulfilled') return;
+        const task = tasks[index];
+        if (task.source === 'interest') {
+          const items = normalizeMusicResults(entry.value, limitPerSection);
+          if (items.length === 0) return;
+          const key = task.topic.title.toLocaleLowerCase('vi');
+          if (seenTitles.has(key)) return;
+          seenTitles.add(key);
+          buckets.interest.push({
+            id: `interest-${task.topic.id}`,
+            title: task.topic.title,
+            source: 'interest',
+            description: task.topic.description,
+            query: task.topic.query,
+            items
+          });
+        } else {
+          addFromResult(entry.value, task.source);
+        }
       });
+      const sections = signedIn
+        ? [...buckets.personal, ...buckets.interest, ...buckets.explore]
+        : [...buckets.interest, ...buckets.explore, ...buckets.home];
       if (sections.length === 0) {
         const failures = settled.filter(s => s.status === 'rejected').map(s => s.reason);
         const timeout = failures.find(e => e?.name === 'TimeoutError' || e?.name === 'AbortError' || e?.cause?.name === 'TimeoutError' || e?.cause?.name === 'AbortError');

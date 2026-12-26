@@ -2533,6 +2533,17 @@ code {
   display: none;
 }
 
+.rec-taste-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 13px;
+}
+
+.rec-section {
+  scroll-margin-top: 92px;
+}
+
 .rec-hero-actions {
   display: flex;
   align-items: center;
@@ -2982,6 +2993,26 @@ code {
 
   .rec-auth-row .result-badges {
     margin-left: 0;
+  }
+
+  .rec-taste-nav {
+    flex-wrap: nowrap;
+    margin: 12px -14px 0;
+    padding: 0 14px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .rec-taste-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .rec-taste-nav .chip {
+    flex: 0 0 auto;
+  }
+
+  .rec-section {
+    scroll-margin-top: 130px;
   }
 
   .auth-copy {

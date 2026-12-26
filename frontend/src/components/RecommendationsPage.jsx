@@ -210,8 +210,8 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
         <h1>Đề xuất cho bạn</h1>
         <p className="page-subtitle">
           {auth.connected
-            ? 'Đang hiển thị đề xuất cá nhân hoá từ trang chủ YouTube Music của tài khoản Gmail đã kết nối, kèm xu hướng chung. Bấm phát để nghe ngay trên loa server.'
-            : 'Những bài hát và video đang thịnh hành, mới phát hành và được đề xuất trên YouTube Music tại khu vực của bạn. Kết nối Gmail để nhận đề xuất cá nhân hoá.'}
+            ? 'Đang hiển thị đề xuất cá nhân hoá từ trang chủ YouTube Music của tài khoản Gmail đã kết nối, kèm các mục theo gu nhạc của bạn và xu hướng chung. Bấm phát để nghe ngay trên loa server.'
+            : 'Đề xuất theo gu của bạn: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok — kèm nhạc thịnh hành, video mới và gợi ý YouTube Music. Kết nối Gmail để nhận đề xuất cá nhân hoá.'}
         </p>
         <div className="rec-auth-row">
           {auth?.connected ? (
@@ -236,6 +236,20 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
             {Number.isFinite(elapsedMs) && <span className="badge badge--muted">{Math.round(elapsedMs)} ms</span>}
           </div>
         </div>
+        {sections.some(section => section.source === 'interest') && (
+          <div className="rec-taste-nav" aria-label="Mục đề xuất theo gu nhạc">
+            {sections.filter(section => section.source === 'interest').map(section => (
+              <button
+                key={section.id}
+                type="button"
+                className="chip"
+                onClick={() => document.getElementById(`rec-${section.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+              >
+                {section.title}
+              </button>
+            ))}
+          </div>
+        )}
       </section>
 
       {error && (
@@ -273,11 +287,12 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
       )}
 
       {!loading && !error && sections.map(section => (
-        <section className="rec-section" key={section.id}>
+        <section className="rec-section" key={section.id} id={`rec-${section.id}`}>
           <div className="rec-section-header">
             <div>
               <h2>
                 {section.source === 'personal' && <IconHeadphones size={17} />}
+                {section.source === 'interest' && <IconMusic size={17} />}
                 {section.source === 'explore' && <IconSpark size={17} />}
                 {section.source === 'home' && <IconYoutube size={17} />}
                 {section.title}
@@ -285,7 +300,9 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
               <p>
                 {section.source === 'personal'
                   ? 'Cá nhân hoá theo tài khoản Gmail đã kết nối'
-                  : (section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music')}
+                  : section.source === 'interest'
+                    ? (section.description || 'Theo gu nhạc của bạn')
+                    : (section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music')}
                 {' · '}{section.items.length} bài
               </p>
             </div>

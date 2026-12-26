@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { formatClock, youtubeVideoUri } from '../utils';
+import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
 import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus, IconHeadphones } from '../icons';
-
-const QUICK_SEARCHES = ['lofi chill', 'nhạc acoustic', 'Sơn Tùng M-TP', 'bolero hay', 'piano instrumental'];
 
 function YoutubeCover({ item }) {
   const [broken, setBroken] = useState(false);
@@ -93,19 +92,25 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
       return;
     }
     suggestTimerRef.current = setTimeout(async () => {
+      const local = matchCuratedSuggestions(term, 5);
+      if (local.length > 0) {
+        setSuggestions(local);
+        setShowSuggestions(true);
+      }
       const controller = new AbortController();
       suggestAbortRef.current = controller;
       try {
         const params = new URLSearchParams({ q: term, limit: '8' });
         const data = await api(`/suggest?${params.toString()}`, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        const list = Array.isArray(data?.items) ? data.items : [];
-        setSuggestions(list);
-        setShowSuggestions(list.length > 0);
+        const upstream = Array.isArray(data?.items) ? data.items : [];
+        const merged = [...new Set([...local, ...upstream])].slice(0, 8);
+        setSuggestions(merged);
+        setShowSuggestions(merged.length > 0);
       } catch (err) {
         if (err?.name !== 'AbortError') {
-          setSuggestions([]);
-          setShowSuggestions(false);
+          setSuggestions(local);
+          setShowSuggestions(local.length > 0);
         }
       }
     }, 300);
@@ -179,7 +184,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
               onChange={event => handleInputChange(event.target.value)}
               onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
               onBlur={() => setTimeout(() => setShowSuggestions(false), 120)}
-              placeholder="Nhập tên bài hát, nghệ sĩ, album…"
+              placeholder="Nhập tên bài hát, nghệ sĩ, album… (lofi, Tây Nguyên Sound, The Weeknd…)"
               aria-label="Tìm nhạc trên YouTube Music"
               autoComplete="off"
               spellCheck="false"
@@ -214,15 +219,15 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
           </button>
         </form>
         <div className="quick-searches">
-          <span className="quick-label"><IconSpark size={14} /> Gợi ý nhanh</span>
-          {QUICK_SEARCHES.map(term => (
+          <span className="quick-label"><IconSpark size={14} /> Gu nhạc của bạn</span>
+          {QUICK_SEARCHES.map(item => (
             <button
-              key={term}
+              key={item.query}
               type="button"
               className="chip"
-              onClick={() => { setQuery(term); runSearch(term); }}
+              onClick={() => { setQuery(item.query); runSearch(item.query); }}
             >
-              {term}
+              {item.label}
             </button>
           ))}
         </div>
