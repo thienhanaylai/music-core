@@ -1235,6 +1235,31 @@ export class YoutubeMetadataProvider {
       console.warn(`[youtube] recommendation client failed: ${describeError(error)}`);
     }
 
+    // YouTube Music's explore/home items often omit duration metadata. Replace those
+    // shelves with equivalent public YouTube HTML search results that include durations.
+    const feedSections = [...buckets.explore, ...buckets.home];
+    await Promise.all(feedSections.map(async section => {
+      const missingDurations = section.items.some(item => !item.isLive && item.durationSeconds == null && !item.isPlaylist);
+      if (!missingDurations) return;
+      const queries = this._fallbackQueriesFor(section.title, section.source);
+      for (let index = 0; index < Math.min(2, queries.length); index++) {
+        try {
+          const htmlItems = await this._htmlSearch(queries[index], limitPerSection);
+          const complete = htmlItems.filter(item => item.isLive || item.durationSeconds != null || item.isPlaylist);
+          if (complete.length === 0) continue;
+          section.items = complete.slice(0, limitPerSection);
+          const seenIds = new Set(section.items.map(item => item.id));
+          const remaining = queries.slice(index + 1);
+          section.nextCursor = remaining.length > 0
+            ? this._createRecommendationCursor({ type: 'queries', queries: remaining, queryIndex: 0, seenIds, limit: limitPerSection, pageSize: 20 })
+            : null;
+          return;
+        } catch (error) {
+          console.warn(`[youtube] duration feed fallback failed (${queries[index]}): ${describeError(error)}`);
+        }
+      }
+    }));
+
     const [personalSections, topicResults] = await Promise.all([personalPromise, topicsPromise]);
     for (const { topic, items } of topicResults) {
       if (items.length === 0) continue;
