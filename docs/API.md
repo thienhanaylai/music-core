@@ -12,6 +12,7 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /api/v1/ready | — | {mopidy: version} |
 | GET | /api/v1/search | q (2–120 ký tự), limit 1–25 | {items,cache,elapsedMs} |
 | GET | /api/v1/suggest | q, limit | {items: string[],cache,elapsedMs} |
+| GET | /api/v1/recommendations | — | {sections:[{id,title,source,items}],cache,elapsedMs} (cache 15 phút) |
 | GET | /api/v1/library/search | q, limit | {items: Mopidy Track[]} |
 | GET | /api/v1/player | — | {state,track,positionMs,volume} |
 | GET | /api/v1/queue | — | Mopidy TlTrack[] |

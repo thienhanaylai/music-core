@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { formatClock } from '../utils';
+import { formatClock, youtubeVideoUri } from '../utils';
 import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus, IconHeadphones } from '../icons';
 
 const QUICK_SEARCHES = ['lofi chill', 'nhạc acoustic', 'Sơn Tùng M-TP', 'bolero hay', 'piano instrumental'];
@@ -144,16 +144,11 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
     }
   }
 
-  function toPlayableUri(item) {
-    const title = (item.title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';
-    return `youtube:video/${encodeURIComponent(title)}.${item.id}`;
-  }
-
   async function handleAction(item, action) {
     if (busyId) return;
     setBusyId(item.id);
     try {
-      const uri = toPlayableUri(item);
+      const uri = youtubeVideoUri(item);
       if (action === 'play') await onPlayNow(uri);
       else await onAddToQueue(uri);
     } catch (err) {

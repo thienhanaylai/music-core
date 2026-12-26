@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions, normalizeFeedShelf } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient } from '../src/mopidy.js';
 import { createServer } from 'node:http';
@@ -57,6 +57,21 @@ test('local URI validation rejects external sources and traversal', () => {
   }
 });
 
+test('feed shelf normalization supports trending/home items and fallback thumbnails', () => {
+  const items = normalizeFeedShelf([
+    { item_type: 'song', id: 'abcdefghijk', title: 'Trending song', artists: [{ name: 'Artist A' }], duration: { seconds: 185 }, thumbnail: { contents: [{ url: 'https://example.com/a.jpg' }] } },
+    { item_type: 'video', id: 'abcdefghijk', title: 'Duplicate' },
+    { item_type: 'video', id: 'lmnopqrstuv', title: 'New video', author: { name: 'Creator' }, duration: { text: '3:05' } },
+    { item_type: 'playlist', id: 'zzzzzzzzzzz', title: 'Ignored playlist' },
+    { item_type: 'song', id: 'bad', title: 'Invalid id' }
+  ], 10);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].thumbnail, 'https://example.com/a.jpg');
+  assert.equal(items[1].thumbnail, 'https://i.ytimg.com/vi/lmnopqrstuv/mqdefault.jpg');
+  assert.equal(items[1].durationSeconds, 185);
+  assert.deepEqual(items[1].artists, ['Creator']);
+});
+
 test('playable URI accepts local tracks and YouTube video URIs only', () => {
   assert.equal(playableUri(sampleUri), sampleUri);
   assert.equal(playableUri('youtube:video:abcdefghijk'), 'youtube:video:abcdefghijk');
@@ -69,7 +84,11 @@ test('playable URI accepts local tracks and YouTube video URIs only', () => {
 
 test('HTTP integration: search, suggest, queue, controls, options and validation without auth', async t => {
   const calls = [];
-  const provider = { search: async q => [{ title:q }], suggest: async q => [q+' music'] };
+  const provider = {
+    search: async q => [{ title:q }],
+    suggest: async q => [q+' music'],
+    recommendations: async () => [{ id: 'explore-1', title: 'Thịnh hành', source: 'explore', items: [{ id: 'abcdefghijk', title: 'Trending song', artists: ['A'], durationSeconds: 123, thumbnail: null, url: 'https://www.youtube.com/watch?v=abcdefghijk', playback: 'youtube' }] }]
+  };
   const search = new SearchService(provider,config);
   const mopidy = {
     rpc: async (method,params) => {
@@ -107,6 +126,11 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.deepEqual(options.json(),{repeat:false,random:false,consume:false});
   assert.equal((await write('PUT','/api/v1/queue/options',{repeat:true,random:false})).statusCode,200);
   assert.equal(calls.at(-1).method,'core.tracklist.set_random');
+  const rec = await request('/api/v1/recommendations');
+  assert.equal(rec.statusCode,200);
+  assert.equal(rec.headers['x-cache'],'MISS');
+  assert.equal(rec.json().sections[0].title,'Thịnh hành');
+  assert.equal((await request('/api/v1/recommendations')).headers['x-cache'],'HIT');
 });
 
 test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => {

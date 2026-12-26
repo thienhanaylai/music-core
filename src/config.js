@@ -15,6 +15,7 @@ export function loadConfig() {
     region: process.env.YOUTUBE_REGION ?? 'VN',
     searchTtl: int('SEARCH_CACHE_TTL_MS', 600000, 1000, 86400000),
     suggestTtl: int('SUGGEST_CACHE_TTL_MS', 120000, 1000, 3600000),
+    recommendTtl: int('RECOMMEND_CACHE_TTL_MS', 900000, 30000, 86400000),
     maxEntries: int('CACHE_MAX_ENTRIES', 512, 1, 2000),
     timeout: int('UPSTREAM_TIMEOUT_MS', 4000, 500, 15000),
     concurrency: int('MAX_UPSTREAM_CONCURRENCY', 4, 1, 16)

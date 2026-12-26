@@ -40,3 +40,9 @@ export function debounce(fn, delay = 300) {
   wrapped.cancel = () => clearTimeout(timer);
   return wrapped;
 }
+
+export function youtubeVideoUri(item) {
+  const id = item?.id;
+  const title = (item?.title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';
+  return `youtube:video/${encodeURIComponent(title)}.${id}`;
+}

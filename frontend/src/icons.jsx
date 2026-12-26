@@ -102,3 +102,6 @@ export const IconShare = (props) => (
 export const IconMore = (props) => (
   <Svg {...props}><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" /></Svg>
 );
+export const IconRefresh = (props) => (
+  <Svg {...props}><path d="M20 11a8 8 0 0 0-14.9-4M4 4v5h5" /><path d="M4 13a8 8 0 0 0 14.9 4M20 20v-5h-5" /></Svg>
+);

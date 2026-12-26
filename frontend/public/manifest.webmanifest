@@ -5,7 +5,7 @@
   "description": "Tìm nhạc YouTube Music và phát trực tiếp qua loa server, quản lý hàng đợi và thư viện local.",
   "lang": "vi",
   "dir": "ltr",
-  "start_url": "/",
+  "start_url": "/?view=recommend",
   "scope": "/",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
@@ -34,6 +34,13 @@
     }
   ],
   "shortcuts": [
+    {
+      "name": "Đề xuất theo xu hướng",
+      "short_name": "Đề xuất",
+      "description": "Nhạc thịnh hành và đề xuất từ YouTube Music",
+      "url": "/?view=recommend",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
     {
       "name": "Khám phá YouTube Music",
       "short_name": "Khám phá",

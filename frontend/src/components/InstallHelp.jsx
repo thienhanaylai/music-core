@@ -53,7 +53,7 @@ export default function InstallHelp({ onClose, onInstall, canInstall }) {
         </div>
 
         <div className="install-tips">
-          <p><IconSpark size={15} /> <strong>Lối tắt:</strong> sau khi thêm, nhấn giữ icon Music Core trên màn hình chính để mở nhanh <strong>Khám phá</strong>, <strong>Thư viện</strong> hoặc <strong>Hàng đợi</strong>.</p>
+          <p><IconSpark size={15} /> <strong>Lối tắt:</strong> sau khi thêm, nhấn giữ icon Music Core trên màn hình chính để mở nhanh <strong>Đề xuất</strong>, <strong>Khám phá</strong>, <strong>Thư viện</strong> hoặc <strong>Hàng đợi</strong>.</p>
           <p>Muốn nghe nhạc? Mở app, tìm bài và bấm <strong>Phát ngay</strong> — âm thanh phát ra loa gắn với server.</p>
         </div>
       </section>

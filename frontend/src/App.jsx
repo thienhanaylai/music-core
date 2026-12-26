@@ -1,21 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api';
+import RecommendationsPage from './components/RecommendationsPage.jsx';
 import SearchPage from './components/SearchPage.jsx';
 import LocalLibrary from './components/LocalLibrary.jsx';
 import QueuePanel from './components/QueuePanel.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import InstallHelp from './components/InstallHelp.jsx';
 import {
-  IconLogo, IconYoutube, IconDisc, IconQueue, IconHeadphones, IconCheck, IconClose, IconDownload
+  IconLogo, IconYoutube, IconDisc, IconQueue, IconHeadphones, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function getInitialView() {
   const requested = new URLSearchParams(window.location.search).get('view');
-  if (requested === 'local' || requested === 'search') return requested;
+  if (requested && ['recommend', 'search', 'local'].includes(requested)) return requested;
   if (requested === 'queue' && window.innerWidth <= 860) return 'queue';
-  return 'search';
+  return 'recommend';
 }
 
 export default function App() {
@@ -320,6 +321,18 @@ export default function App() {
           <nav className="nav-tabs" aria-label="Điều hướng chính">
             <button
               type="button"
+              className={`nav-item ${view === 'recommend' ? 'nav-item--active' : ''}`}
+              onClick={() => setView('recommend')}
+              aria-current={view === 'recommend' ? 'page' : undefined}
+            >
+              <span className="nav-icon"><IconSpark size={20} /></span>
+              <span className="nav-copy">
+                <strong>Đề xuất</strong>
+                <small>Xu hướng YouTube Music</small>
+              </span>
+            </button>
+            <button
+              type="button"
               className={`nav-item ${view === 'search' ? 'nav-item--active' : ''}`}
               onClick={() => setView('search')}
               aria-current={view === 'search' ? 'page' : undefined}
@@ -327,7 +340,7 @@ export default function App() {
               <span className="nav-icon"><IconYoutube size={20} /></span>
               <span className="nav-copy">
                 <strong>Khám phá</strong>
-                <small>YouTube Music</small>
+                <small>Tìm nhạc YouTube Music</small>
               </span>
             </button>
             <button
@@ -338,7 +351,7 @@ export default function App() {
             >
               <span className="nav-icon"><IconDisc size={20} /></span>
               <span className="nav-copy">
-                <strong>Thư viện local</strong>
+                <strong><span className="nav-long">Thư viện local</span><span className="nav-short">Thư viện</span></strong>
                 <small>Phát qua loa server</small>
               </span>
             </button>
@@ -376,6 +389,7 @@ export default function App() {
         </aside>
 
         <main className="main-content">
+          {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
           {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
           {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
           {view === 'queue' && (

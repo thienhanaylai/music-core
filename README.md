@@ -6,6 +6,7 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
 
 - **Web UI React (Vite)** hiện đại, responsive, có sẵn tại `http://<BIND_ADDRESS>:8090/`:
   - Truy cập trực tiếp trong LAN, không cần token hay đăng nhập (chỉ dùng nội bộ).
+  - Tab **Đề xuất**: nhạc thịnh hành / video mới / gợi ý công khai từ YouTube Music (explore + home feed, cache 15 phút), phát ngay ra loa server.
   - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; **Phát ngay** hoặc **Thêm vào hàng đợi** để phát trực tiếp ra loa server; vẫn có nút mở link chính thức YouTube.
   - Quản lý hàng đợi nhạc local + YouTube, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
@@ -88,10 +89,13 @@ Muốn đổi thiết bị: sửa `ALSA_DEVICE` trong `.env` rồi chạy `docke
 
 Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP LAN). **Truy cập trực tiếp, không cần token hay đăng nhập** (dành cho mạng nội bộ tin cậy).
 
-1. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập; kết quả hiển thị dạng danh sách gọn kèm nút **Mở YouTube** (trình phát chính thức).
-2. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
-3. Panel **Hàng đợi** bên phải: xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
-4. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
+1. Tab **Đề xuất** (mặc định): xem các nhóm **Thịnh hành**, **Video nhạc mới**, gợi ý từ YouTube Music; bấm **Phát ngay** / nút thêm để phát qua loa server.
+2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Mở YouTube** (trình phát chính thức).
+3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
+4. Panel **Hàng đợi** bên phải (trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
+5. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
+
+**Đề xuất & Gmail:** chưa hỗ trợ đăng nhập Gmail/YouTube trong bản LAN HTTP vì Google OAuth yêu cầu client ID/secret + redirect HTTPS và scopes YouTube. Tab **Đề xuất** dùng nguồn công khai của YouTube Music (không cần tài khoản) theo khu vực `YOUTUBE_REGION`/`YOUTUBE_LANG`, cache theo `RECOMMEND_CACHE_TTL_MS`.
 
 Lưu ý bảo mật: vì không có token, chỉ bind LAN/localhost và không public trực tiếp ra Internet. Nếu cần truy cập từ xa, dùng VPN hoặc reverse proxy có xác thực + HTTPS.
 
@@ -102,7 +106,7 @@ Lưu ý bảo mật: vì không có token, chỉ bind LAN/localhost và không p
   - **iPhone/iPad Safari**: Chia sẻ → Thêm vào Màn hình chính → Thêm.
   - **Android Chrome**: menu ⋮ → Thêm vào màn hình chính / Cài đặt ứng dụng.
   - **Chrome/Edge desktop**: biểu tượng cài đặt trên thanh địa chỉ hoặc menu → Cài đặt.
-- Sau khi thêm, nhấn giữ icon **Music Core** trên màn hình chính để mở **lối tắt**: Khám phá YouTube Music (`/?view=search`), Thư viện local (`/?view=local`), Hàng đợi (`/?view=queue`).
+- Sau khi thêm, nhấn giữ icon **Music Core** trên màn hình chính để mở **lối tắt**: Đề xuất (`/?view=recommend`), Khám phá YouTube Music (`/?view=search`), Thư viện local (`/?view=local`), Hàng đợi (`/?view=queue`).
 - Giao diện mobile được tối ưu riêng: thanh điều hướng 3 tab gọn, hàng đợi thành tab riêng, player 3 hàng nhỏ gọn sát đáy màn hình, nút chạm ≥40px, hỗ trợ tai thỏ (safe-area).
 - Lưu ý: service worker/PWA standalone đầy đủ cần **HTTPS hoặc localhost**; khi mở qua HTTP LAN, trình duyệt vẫn tạo được lối tắt màn hình chính (iOS hỗ trợ tốt; Android có thể chỉ mở dạng tab). Muốn cài PWA chuẩn trên Android, đặt sau HTTPS (reverse proxy/Cloudflare Tunnel/VPN).
 
