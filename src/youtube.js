@@ -103,8 +103,32 @@ function normalizeTvTile(tile) {
   };
 }
 
-export function normalizeTvPersonalSections(data, fallbackTitle = 'Đề xuất cá nhân', limit = 25) {
-  const found = [];
+function continuationTokenFrom(value) {
+  if (!value) return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const token = continuationTokenFrom(item);
+      if (token) return token;
+    }
+    return null;
+  }
+  if (typeof value !== 'object') return null;
+  const direct = value.nextContinuationData?.continuation
+    || value.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
+    || value.continuationCommand?.token
+    || value.continuation;
+  if (typeof direct === 'string' && direct.length > 0) return direct;
+  for (const child of Object.values(value)) {
+    if (child && typeof child === 'object') {
+      const token = continuationTokenFrom(child);
+      if (token) return token;
+    }
+  }
+  return null;
+}
+
+export function parseTvShelves(data, fallbackTitle = 'Đề xuất cá nhân') {
+  const shelves = [];
   const collectShelves = node => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -116,12 +140,14 @@ export function normalizeTvPersonalSections(data, fallbackTitle = 'Đề xuất 
       const title = textFrom(shelf.headerRenderer?.shelfHeaderRenderer?.avatarLockup?.avatarLockupRenderer?.title)
         || textFrom(shelf.headerRenderer?.shelfHeaderRenderer?.title)
         || textFrom(shelf.title);
-      const rawItems = shelf.content?.horizontalListRenderer?.items
-        || shelf.content?.gridRenderer?.items
-        || shelf.content?.itemSectionRenderer?.contents
-        || [];
+      const list = shelf.content?.horizontalListRenderer || shelf.content?.gridRenderer || shelf.content?.itemSectionRenderer;
+      const rawItems = list?.items || list?.contents || [];
       if (Array.isArray(rawItems) && rawItems.length > 0) {
-        found.push({ title: title || fallbackTitle, rawItems });
+        shelves.push({
+          title: title || fallbackTitle,
+          rawItems,
+          nextContinuation: continuationTokenFrom(list?.continuations || list?.continuationItemRenderer)
+        });
       }
     }
     for (const value of Object.values(node)) {
@@ -130,32 +156,86 @@ export function normalizeTvPersonalSections(data, fallbackTitle = 'Đề xuất 
   };
   collectShelves(data);
 
-  let gridItems = [];
-  const collectGrids = node => {
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) collectGrids(item);
-      return;
+  if (shelves.length === 0) {
+    let gridItems = [];
+    let gridContinuation = null;
+    const collectGrids = node => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const item of node) collectGrids(item);
+        return;
+      }
+      if (node.gridRenderer?.items?.length && !node.gridRenderer.items.some(item => item?.shelfRenderer)) {
+        const tiles = node.gridRenderer.items.filter(item => item?.tileRenderer);
+        if (tiles.length > 0) {
+          gridItems = gridItems.concat(tiles);
+          gridContinuation = gridContinuation || continuationTokenFrom(node.gridRenderer.continuations);
+        }
+      }
+      for (const value of Object.values(node)) {
+        if (value && typeof value === 'object') collectGrids(value);
+      }
+    };
+    collectGrids(data);
+    if (gridItems.length > 0) {
+      shelves.push({ title: fallbackTitle, rawItems: gridItems, nextContinuation: gridContinuation });
     }
-    if (node.gridRenderer?.items?.length && !node.gridRenderer.items.some(item => item?.shelfRenderer)) {
-      const tiles = node.gridRenderer.items.filter(item => item?.tileRenderer);
-      if (tiles.length > 0) gridItems = gridItems.concat(tiles);
-    }
-    for (const value of Object.values(node)) {
-      if (value && typeof value === 'object') collectGrids(value);
-    }
-  };
-  collectGrids(data);
-  if (gridItems.length > 0 && found.length === 0) {
-    found.push({ title: fallbackTitle, rawItems: gridItems });
   }
+  return shelves;
+}
 
+export function parseTvContinuation(data) {
+  const root = data?.continuationContents;
+  let list = null;
+  if (root && typeof root === 'object') {
+    if (root.horizontalListContinuation) list = root.horizontalListContinuation;
+    else if (root.gridContinuation) list = root.gridContinuation;
+  }
+  if (!list) {
+    const stack = [data];
+    while (stack.length > 0 && !list) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (Array.isArray(node)) {
+        for (const item of node) stack.push(item);
+        continue;
+      }
+      if (node.horizontalListContinuation) list = node.horizontalListContinuation;
+      else if (node.gridContinuation) list = node.gridContinuation;
+      else {
+        for (const value of Object.values(node)) {
+          if (value && typeof value === 'object') stack.push(value);
+        }
+      }
+    }
+  }
+  if (!list || typeof list !== 'object') return { rawItems: [], nextContinuation: null };
+  const rawItems = Array.isArray(list.items) ? list.items : [];
+  return { rawItems, nextContinuation: continuationTokenFrom(list.continuations) };
+}
+
+export function normalizeTvItems(rawItems, limit = 25) {
+  const items = [];
+  const seenIds = new Set();
+  for (const entry of Array.isArray(rawItems) ? rawItems : []) {
+    const tile = entry?.tileRenderer ?? entry;
+    const item = normalizeTvTile(tile);
+    if (!item || seenIds.has(item.id)) continue;
+    seenIds.add(item.id);
+    items.push(item);
+    if (items.length >= limit) break;
+  }
+  return items;
+}
+
+export function normalizeTvPersonalSections(data, fallbackTitle = 'Đề xuất cá nhân', limit = 25) {
   const sections = [];
   const seenIds = new Set();
-  for (const group of found) {
+  for (const group of parseTvShelves(data, fallbackTitle)) {
     const items = [];
     for (const entry of group.rawItems) {
-      const item = normalizeTvTile(entry?.tileRenderer);
+      const tile = entry?.tileRenderer ?? entry;
+      const item = normalizeTvTile(tile);
       if (!item || seenIds.has(item.id)) continue;
       seenIds.add(item.id);
       items.push(item);
@@ -668,8 +748,9 @@ export class YoutubeMetadataProvider {
     const yt = await this.client();
     if (!yt?.session?.logged_in) return [];
     const requests = [
-      { browseId: 'FEwhat_to_watch', fallbackTitle: 'Đề xuất cá nhân' },
-      { browseId: 'FEhistory', fallbackTitle: 'Đã xem gần đây' }
+      { browseId: 'FEwhat_to_watch', fallbackTitle: 'Đề xuất cá nhân', subscriptions: false },
+      { browseId: 'FEhistory', fallbackTitle: 'Đã xem gần đây', subscriptions: false },
+      { browseId: 'FEsubscriptions', fallbackTitle: 'Kênh đã đăng ký', subscriptions: true }
     ];
     const settled = await Promise.allSettled(requests.map(async request => {
       // OAuth device tokens are scoped to the YouTube TV client; WEB_REMIX rejects them
@@ -680,34 +761,71 @@ export class YoutubeMetadataProvider {
       }
       return { ...request, data: response.data };
     }));
-    const sections = [];
-    const seenTitles = new Set();
-    const seenIds = new Set();
+
+    const shelfJobs = [];
     settled.forEach((entry, index) => {
+      const request = requests[index];
       if (entry.status !== 'fulfilled') {
-        console.warn(`[youtube] personalized feed ${requests[index].browseId} failed: ${describeError(entry.reason)}`);
+        console.warn(`[youtube] personalized feed ${request.browseId} failed: ${describeError(entry.reason)}`);
         return;
       }
-      const fromHistory = requests[index].browseId === 'FEhistory';
+      const fromHistory = request.browseId === 'FEhistory';
+      const fromSubscriptions = request.subscriptions;
+      let shelves = parseTvShelves(entry.value.data, request.fallbackTitle);
+      if (fromSubscriptions) shelves = shelves.slice(0, 1);
       const isMusicShelf = title => {
-        if (fromHistory) return true;
+        if (fromHistory || fromSubscriptions) return true;
         if (/(phim|du lịch|trò chơi|game|thể thao|tin tức|ẩm thực|nấu ăn|vlog|võ thuật|hài|podcast)/i.test(title)) return false;
         return /(nghe lại|nhạc|music|bài hát|playlist|mix|kết hợp|đề xuất|tuyển tập|ca khúc)/i.test(title);
       };
-      for (const section of normalizeTvPersonalSections(entry.value.data, entry.value.fallbackTitle, limitPerSection)) {
-        if (!isMusicShelf(section.title)) continue;
-        const titleKey = section.title.toLocaleLowerCase('vi');
-        if (seenTitles.has(titleKey)) continue;
-        const items = section.items.filter(item => {
-          if (seenIds.has(item.id)) return false;
-          seenIds.add(item.id);
-          return true;
+      for (const shelf of shelves) {
+        if (!isMusicShelf(shelf.title)) continue;
+        const title = fromSubscriptions ? 'Kênh đã đăng ký' : shelf.title;
+        shelfJobs.push({
+          title,
+          rawItems: shelf.rawItems,
+          nextContinuation: shelf.nextContinuation,
+          expand: !fromHistory
         });
-        if (items.length === 0) continue;
-        seenTitles.add(titleKey);
-        sections.push({ id: `personal-${sections.length + 1}`, title: section.title, source: 'personal', items });
       }
     });
+
+    const expanded = await Promise.all(shelfJobs.map(async job => {
+      const rawItems = [...job.rawItems];
+      let token = job.nextContinuation;
+      let rounds = 0;
+      // Expand TV shelves with their continuation token to show more recommendations per shelf.
+      while (token && job.expand && rounds < 2 && rawItems.length < limitPerSection) {
+        try {
+          const response = await yt.actions.execute('/browse', { continuation: token, client: 'TV' });
+          if (!response?.success) break;
+          const parsed = parseTvContinuation(response.data);
+          if (parsed.rawItems.length === 0) break;
+          rawItems.push(...parsed.rawItems);
+          token = parsed.nextContinuation;
+          rounds++;
+        } catch (error) {
+          console.warn(`[youtube] personalized shelf continuation failed: ${describeError(error)}`);
+          break;
+        }
+      }
+      return { title: job.title, items: normalizeTvItems(rawItems, limitPerSection) };
+    }));
+
+    const sections = [];
+    const seenTitles = new Set();
+    for (const section of expanded) {
+      if (section.items.length === 0) continue;
+      const titleKey = section.title.toLocaleLowerCase('vi');
+      if (seenTitles.has(titleKey)) continue;
+      seenTitles.add(titleKey);
+      sections.push({
+        id: `personal-${sections.length + 1}`,
+        title: section.title,
+        source: 'personal',
+        items: section.items
+      });
+    }
     return sections;
   }
 

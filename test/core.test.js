@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, parseTvShelves, parseTvContinuation, normalizeTvItems, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { HistoryStore } from '../src/history.js';
@@ -128,6 +128,17 @@ test('YouTube TV personalized shelves parse titles, tiles, artists and history g
   assert.equal(sections[0].items[0].title, 'Nghe lại bài cũ');
   assert.deepEqual(sections[0].items[0].artists, ['Ca sĩ A']);
   assert.equal(sections[0].items[0].durationSeconds, 185);
+  const parsedShelves = parseTvShelves(whatToWatch, 'Fallback');
+  assert.equal(parsedShelves.length, 2);
+  assert.equal(parsedShelves[0].title, 'Nghe lại');
+  const contTiles = { continuationContents: { horizontalListContinuation: {
+    items: [tile('bcdefghijkl', 'Tiếp theo', 'Ca sĩ D', '4:00')],
+    continuations: [{ nextContinuationData: { continuation: 'TOKEN_NEXT' } }]
+  } } };
+  const parsedCont = parseTvContinuation(contTiles);
+  assert.equal(parsedCont.rawItems.length, 1);
+  assert.equal(parsedCont.nextContinuation, 'TOKEN_NEXT');
+  assert.equal(normalizeTvItems(parsedCont.rawItems, 25)[0].title, 'Tiếp theo');
   assert.deepEqual(normalizeTvPersonalSections(history, 'Đã xem gần đây', 25), [{
     title: 'Đã xem gần đây',
     items: [{

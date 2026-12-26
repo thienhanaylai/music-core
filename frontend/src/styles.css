@@ -2722,7 +2722,7 @@ code {
 
 .rec-cover {
   width: 100%;
-  aspect-ratio: 1 / 1;
+  aspect-ratio: 16 / 9;
   overflow: hidden;
   background: var(--surface-3);
   border-radius: 11px;
