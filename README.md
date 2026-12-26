@@ -112,12 +112,34 @@ Lưu ý bảo mật: vì không có token, chỉ bind LAN/localhost và không p
 - Giao diện mobile được tối ưu riêng: thanh điều hướng 3 tab gọn, hàng đợi thành tab riêng, player 3 hàng nhỏ gọn sát đáy màn hình, nút chạm ≥40px, hỗ trợ tai thỏ (safe-area).
 - Lưu ý: service worker/PWA standalone đầy đủ cần **HTTPS hoặc localhost**; khi mở qua HTTP LAN, trình duyệt vẫn tạo được lối tắt màn hình chính (iOS hỗ trợ tốt; Android có thể chỉ mở dạng tab). Muốn cài PWA chuẩn trên Android, đặt sau HTTPS (reverse proxy/Cloudflare Tunnel/VPN).
 
-### Phát triển frontend (tuỳ chọn)
+### Phát triển local (không cần Docker/Mopidy)
+
+Yêu cầu Node.js >= 22. Tại thư mục gốc repo, cài dependency một lần:
+
+```bash
+npm ci
+cd frontend && npm ci && cd ..
+```
+
+Chạy **cả backend API và frontend Vite** bằng một lệnh duy nhất:
+
+```bash
+npm run dev
+```
+
+- Web UI dev: http://127.0.0.1:5173/ (Vite proxy `/api` và `/healthz` sang API local :8090)
+- Backend API: http://127.0.0.1:8090 (mặc định `HOST=127.0.0.1`, `PORT=8090`, `YOUTUBE_AUTH_FILE` đặt trong thư mục temp)
+- Không có Mopidy/Docker trên máy vẫn xem và phát triển được **Tìm kiếm**, **Đề xuất**, giao diện mobile/PWA; phần phát nhạc local và equalizer sẽ báo Mopidy offline cho đến khi chạy container Mopidy.
+- Có thể đổi biến môi trường trước khi chạy, ví dụ PowerShell:
+  ```powershell
+  $env:MOPIDY_URL="http://127.0.0.1:6680"; npm run dev
+  ```
+
+Chỉ chạy riêng frontend:
 
 ```bash
 cd frontend
-npm ci
-npm run dev   # Vite :5173, proxy /api + /healthz sang API local :8090
+npm run dev   # Vite :5173, cần backend :8090 riêng (npm start ở thư mục gốc)
 npm run build # build vào frontend/dist
 ```
 
