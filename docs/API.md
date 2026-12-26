@@ -12,7 +12,7 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /api/v1/ready | — | {mopidy: version} |
 | GET | /api/v1/search | q (2–240 ký tự), limit 1–25 (default 15), cursor (tuỳ chọn, lấy từ `nextCursor`) | {items,nextCursor,hasMore,cache,elapsedMs} — lần đầu trả kèm `nextCursor`; truyền lại `cursor` để tải trang tiếp theo |
 | GET | /api/v1/suggest | q, limit | {items: string[],cache,elapsedMs} |
-| GET | /api/v1/recommendations | — | {sections:[{id,title,source:interest|explore|home,description?,items}],personalized,cache,elapsedMs} (mỗi mục tối đa 25 bài, cache 15 phút; `personalized` hiện luôn false do YouTube giới hạn OAuth device-code) |
+| GET | /api/v1/recommendations | — | {sections:[{id,title,source:personal|interest|explore|home,description?,items}],personalized,cache,elapsedMs} (mỗi mục tối đa 25 bài, cache 15 phút; khi Gmail đã kết nối, các mục `source:personal` lấy từ YouTube TV client) |
 | GET | /api/v1/youtube/auth | — | {connected,pending,error} |
 | POST | /api/v1/youtube/auth/start | — | {connected,pending:{verificationUrl,userCode,expiresIn,...},error} — bắt đầu Google device-code login |
 | POST | /api/v1/youtube/auth/logout | — | Xoá token Gmail đã lưu, trả về trạng thái disconnected |

@@ -50,6 +50,122 @@ export function normalizeSearchContinuation(result, limit) {
   return normalizeMusicResults({ contents: [{ contents: rawItems }] }, limit);
 }
 
+function textFrom(value) {
+  if (!value) return '';
+  if (typeof value === 'string') return value.trim();
+  if (typeof value.simpleText === 'string') return value.simpleText.trim();
+  if (Array.isArray(value.runs)) return value.runs.map(part => part?.text ?? '').join('').trim();
+  if (typeof value.content === 'string') return value.content.trim();
+  return '';
+}
+
+function normalizeTvTile(tile) {
+  if (!tile || typeof tile !== 'object') return null;
+  const meta = tile.metadata?.tileMetadataRenderer;
+  const title = textFrom(meta?.title);
+  const id = tile.onSelectCommand?.watchEndpoint?.videoId
+    || tile.onSelectCommand?.reelWatchEndpoint?.videoId
+    || (videoIdPattern.test(tile.contentId ?? '') ? tile.contentId : '');
+  if (!title || !videoIdPattern.test(id ?? '')) return null;
+  let artist = '';
+  for (const line of Array.isArray(meta?.lines) ? meta.lines : []) {
+    for (const part of line?.lineRenderer?.items ?? []) {
+      const text = textFrom(part?.lineItemRenderer?.text);
+      if (!text || text === '•' || text === '·') continue;
+      if (/^[\d.,]+\s*(N|K|M|Tr|tỷ)?\s*(lượt xem|views)?$/i.test(text)) continue;
+      if (/^\d+\s*(giây|phút|giờ|ngày|tuần|tháng|năm|second|minute|hour|day|week|month|year)/i.test(text)) continue;
+      artist = text;
+      break;
+    }
+    if (artist) break;
+  }
+  const thumbnails = tile.header?.tileHeaderRenderer?.thumbnail?.thumbnails;
+  const thumbUrl = Array.isArray(thumbnails)
+    ? [...thumbnails].sort((a, b) => (b?.width ?? 0) - (a?.width ?? 0))
+      .find(t => typeof t?.url === 'string' && t.url.startsWith('https://'))?.url
+    : null;
+  let durationSeconds = null;
+  for (const overlay of tile.header?.tileHeaderRenderer?.thumbnailOverlays ?? []) {
+    const status = overlay?.thumbnailOverlayTimeStatusRenderer;
+    const seconds = durationSecondsOf(status?.text?.simpleText || textFrom(status?.text));
+    if (Number.isFinite(seconds)) { durationSeconds = seconds; break; }
+  }
+  return {
+    source: 'youtube',
+    id,
+    title: title.slice(0, 500),
+    artists: artist ? [artist.slice(0, 200)] : [],
+    album: null,
+    durationSeconds,
+    thumbnail: thumbUrl || `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+    url: 'https://www.youtube.com/watch?v=' + id,
+    playback: 'youtube'
+  };
+}
+
+export function normalizeTvPersonalSections(data, fallbackTitle = 'Đề xuất cá nhân', limit = 25) {
+  const found = [];
+  const collectShelves = node => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) collectShelves(item);
+      return;
+    }
+    const shelf = node.shelfRenderer;
+    if (shelf && typeof shelf === 'object') {
+      const title = textFrom(shelf.headerRenderer?.shelfHeaderRenderer?.avatarLockup?.avatarLockupRenderer?.title)
+        || textFrom(shelf.headerRenderer?.shelfHeaderRenderer?.title)
+        || textFrom(shelf.title);
+      const rawItems = shelf.content?.horizontalListRenderer?.items
+        || shelf.content?.gridRenderer?.items
+        || shelf.content?.itemSectionRenderer?.contents
+        || [];
+      if (Array.isArray(rawItems) && rawItems.length > 0) {
+        found.push({ title: title || fallbackTitle, rawItems });
+      }
+    }
+    for (const value of Object.values(node)) {
+      if (value && typeof value === 'object') collectShelves(value);
+    }
+  };
+  collectShelves(data);
+
+  let gridItems = [];
+  const collectGrids = node => {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) collectGrids(item);
+      return;
+    }
+    if (node.gridRenderer?.items?.length && !node.gridRenderer.items.some(item => item?.shelfRenderer)) {
+      const tiles = node.gridRenderer.items.filter(item => item?.tileRenderer);
+      if (tiles.length > 0) gridItems = gridItems.concat(tiles);
+    }
+    for (const value of Object.values(node)) {
+      if (value && typeof value === 'object') collectGrids(value);
+    }
+  };
+  collectGrids(data);
+  if (gridItems.length > 0 && found.length === 0) {
+    found.push({ title: fallbackTitle, rawItems: gridItems });
+  }
+
+  const sections = [];
+  const seenIds = new Set();
+  for (const group of found) {
+    const items = [];
+    for (const entry of group.rawItems) {
+      const item = normalizeTvTile(entry?.tileRenderer);
+      if (!item || seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      items.push(item);
+      if (items.length >= limit) break;
+    }
+    if (items.length > 0) sections.push({ title: group.title, items });
+  }
+  return sections;
+}
+
 export function normalizeSuggestions(sections, limit) {
   const values = [];
   for (const section of sections ?? []) {
@@ -547,6 +663,54 @@ export class YoutubeMetadataProvider {
     return page.items;
   }
 
+  async _personalTvSections(limitPerSection) {
+    if (!this.credentials && !this.sessionClient?.session?.logged_in) return [];
+    const yt = await this.client();
+    if (!yt?.session?.logged_in) return [];
+    const requests = [
+      { browseId: 'FEwhat_to_watch', fallbackTitle: 'Đề xuất cá nhân' },
+      { browseId: 'FEhistory', fallbackTitle: 'Đã xem gần đây' }
+    ];
+    const settled = await Promise.allSettled(requests.map(async request => {
+      // OAuth device tokens are scoped to the YouTube TV client; WEB_REMIX rejects them
+      // with HTTP 400, so personalized shelves are fetched as TVHTML5 (client: 'TV').
+      const response = await yt.actions.execute('/browse', { browseId: request.browseId, client: 'TV' });
+      if (!response?.success) {
+        throw new Error(`YouTube TV browse ${request.browseId} failed with status ${response?.status_code}`);
+      }
+      return { ...request, data: response.data };
+    }));
+    const sections = [];
+    const seenTitles = new Set();
+    const seenIds = new Set();
+    settled.forEach((entry, index) => {
+      if (entry.status !== 'fulfilled') {
+        console.warn(`[youtube] personalized feed ${requests[index].browseId} failed: ${describeError(entry.reason)}`);
+        return;
+      }
+      const fromHistory = requests[index].browseId === 'FEhistory';
+      const isMusicShelf = title => {
+        if (fromHistory) return true;
+        if (/(phim|du lịch|trò chơi|game|thể thao|tin tức|ẩm thực|nấu ăn|vlog|võ thuật|hài|podcast)/i.test(title)) return false;
+        return /(nghe lại|nhạc|music|bài hát|playlist|mix|kết hợp|đề xuất|tuyển tập|ca khúc)/i.test(title);
+      };
+      for (const section of normalizeTvPersonalSections(entry.value.data, entry.value.fallbackTitle, limitPerSection)) {
+        if (!isMusicShelf(section.title)) continue;
+        const titleKey = section.title.toLocaleLowerCase('vi');
+        if (seenTitles.has(titleKey)) continue;
+        const items = section.items.filter(item => {
+          if (seenIds.has(item.id)) return false;
+          seenIds.add(item.id);
+          return true;
+        });
+        if (items.length === 0) continue;
+        seenTitles.add(titleKey);
+        sections.push({ id: `personal-${sections.length + 1}`, title: section.title, source: 'personal', items });
+      }
+    });
+    return sections;
+  }
+
   async searchPage(query, limit = 20, cursor = null) {
     if (cursor) return this._searchContinuation(query, limit, cursor);
     let lastError = null;
@@ -678,6 +842,13 @@ export class YoutubeMetadataProvider {
       });
     };
 
+    // Personalized Gmail shelves (YouTube TV client). Failures here never break public data.
+    const personalPromise = this._personalTvSections(limitPerSection).catch(error => {
+      failures.push(error);
+      console.warn(`[youtube] personalized shelves failed: ${describeError(error)}`);
+      return [];
+    });
+
     // Taste shelves are fetched from YouTube's public search page when the InnerTube
     // search endpoint is rate-limited/blocked (HTTP 403), without hammering that API.
     const topicsPromise = mapLimit(INTEREST_TOPICS, 6, async topic => {
@@ -702,7 +873,7 @@ export class YoutubeMetadataProvider {
       console.warn(`[youtube] recommendation client failed: ${describeError(error)}`);
     }
 
-    const topicResults = await topicsPromise;
+    const [personalSections, topicResults] = await Promise.all([personalPromise, topicsPromise]);
     for (const { topic, items } of topicResults) {
       if (items.length === 0) continue;
       const key = topic.title.toLocaleLowerCase('vi');
@@ -718,7 +889,7 @@ export class YoutubeMetadataProvider {
       });
     }
 
-    const sections = [...buckets.interest, ...buckets.explore, ...buckets.home];
+    const sections = [...personalSections, ...buckets.interest, ...buckets.explore, ...buckets.home];
     if (sections.length === 0) {
       console.warn('[youtube] all recommendation sources failed: ' + failures.map(describeError).join(' | '));
       if (failures.some(isTimeoutError)) {

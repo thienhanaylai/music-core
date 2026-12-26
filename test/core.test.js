@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { createServer } from 'node:http';
@@ -83,6 +83,54 @@ test('search continuation normalization keeps song/video entries', () => {
   assert.equal(items[0].title, 'Next song');
   assert.deepEqual(items[0].artists, ['Artist B']);
   assert.equal(items[1].durationSeconds, 242);
+});
+
+test('YouTube TV personalized shelves parse titles, tiles, artists and history grid', () => {
+  const tile = (id, title, artist, duration, extra = {}) => ({
+    tileRenderer: {
+      metadata: { tileMetadataRenderer: { title: { simpleText: title }, lines: [
+        { lineRenderer: { items: [{ lineItemRenderer: { text: { runs: [{ text: artist }] } } }] } },
+        { lineRenderer: { items: [{ lineItemRenderer: { text: { simpleText: '274 N lượt xem' } } }] } }
+      ] } },
+      header: { tileHeaderRenderer: {
+        thumbnail: { thumbnails: [{ url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`, width: 480, height: 360 }] },
+        thumbnailOverlays: [{ thumbnailOverlayTimeStatusRenderer: { text: { simpleText: duration } } }]
+      } },
+      onSelectCommand: { watchEndpoint: { videoId: id } },
+      ...extra
+    }
+  });
+  const shelf = (title, tiles) => ({
+    shelfRenderer: {
+      headerRenderer: { shelfHeaderRenderer: { avatarLockup: { avatarLockupRenderer: { title: { runs: [{ text: title }] } } } } },
+      content: { horizontalListRenderer: { items: tiles } }
+    }
+  });
+  const whatToWatch = {
+    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { sectionListRenderer: { contents: [
+      shelf('Nghe lại', [tile('abcdefghijk', 'Nghe lại bài cũ', 'Ca sĩ A', '3:05'), tile('abcdefghijk', 'Trùng', 'Ca sĩ A', '1:00')]),
+      shelf('Bắt đầu danh sách nhạc kết hợp', [tile('lmnopqrstuv', 'Mix nhạc', 'Ca sĩ B', 'Tuyển tập')])
+    ] } } } } } }
+  };
+  const history = {
+    contents: { tvBrowseRenderer: { content: { tvSurfaceContentRenderer: { content: { gridRenderer: { items: [
+      tile('qrstuvwxyz0', 'Đã nghe gần đây', 'Ca sĩ C', '2:30'), { tileRenderer: { metadata: { tileMetadataRenderer: { title: { simpleText: 'Channel tile' } } }, onSelectCommand: { browseEndpoint: { browseId: 'UC123' } } } }
+    ] } } } } } }
+  };
+  const sections = normalizeTvPersonalSections(whatToWatch, 'Đề xuất cá nhân', 25);
+  assert.deepEqual(sections.map(section => section.title), ['Nghe lại', 'Bắt đầu danh sách nhạc kết hợp']);
+  assert.equal(sections[0].items.length, 1);
+  assert.equal(sections[0].items[0].title, 'Nghe lại bài cũ');
+  assert.deepEqual(sections[0].items[0].artists, ['Ca sĩ A']);
+  assert.equal(sections[0].items[0].durationSeconds, 185);
+  assert.deepEqual(normalizeTvPersonalSections(history, 'Đã xem gần đây', 25), [{
+    title: 'Đã xem gần đây',
+    items: [{
+      source: 'youtube', id: 'qrstuvwxyz0', title: 'Đã nghe gần đây', artists: ['Ca sĩ C'], album: null,
+      durationSeconds: 150, thumbnail: 'https://i.ytimg.com/vi/qrstuvwxyz0/hqdefault.jpg',
+      url: 'https://www.youtube.com/watch?v=qrstuvwxyz0', playback: 'youtube'
+    }]
+  }]);
 });
 
 test('provider uses anonymous session for search, suggest and feeds when Gmail session exists', async () => {

@@ -40,8 +40,8 @@ export default function YoutubeAuthModal({ pending, error, onClose }) {
         <div className="install-header">
           <IconLogo size={48} />
           <div>
-            <h2 id="auth-title">Kết nối Gmail</h2>
-            <p>Đăng nhập tài khoản Google bằng mã thiết bị. Lưu ý: YouTube hiện chặn đề xuất cá nhân hoá qua luồng OAuth thiết bị, nên Pao Music vẫn dùng đề xuất theo gu nhạc và thịnh hành công khai.</p>
+            <h2 id="auth-title">Kết nối Gmail để cá nhân hoá đề xuất</h2>
+            <p>Đăng nhập tài khoản Google bằng mã thiết bị để lấy các mục Đề xuất, Nghe lại, Danh sách nhạc kết hợp và Đã xem gần đây từ YouTube của bạn.</p>
           </div>
         </div>
 
@@ -84,7 +84,7 @@ export default function YoutubeAuthModal({ pending, error, onClose }) {
         <div className="auth-steps">
           <p><strong>1.</strong> Bấm nút trên hoặc mở <code>google.com/device</code>.</p>
           <p><strong>2.</strong> Đăng nhập Gmail và nhập mã <strong>{pending.userCode}</strong>.</p>
-          <p><strong>3.</strong> Cho phép quyền truy cập; quay lại đây, phiên Gmail sẽ được lưu trên server.</p>
+          <p><strong>3.</strong> Cho phép quyền truy cập; quay lại đây, đề xuất cá nhân sẽ tự tải.</p>
         </div>
 
         <p className="auth-note">

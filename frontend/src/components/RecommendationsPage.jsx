@@ -173,7 +173,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
         setAuth(status);
         if (status?.connected) {
           setAuthOpen(false);
-          notify('Đã kết nối Gmail.', 'success');
+          notify('Đã kết nối Gmail! Đang tải đề xuất cá nhân.', 'success');
           load();
         } else if (status?.error && !status?.pending) {
           setAuthOpen(false);
@@ -256,7 +256,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
           ) : (
             <button type="button" className="btn btn-secondary rec-auth-btn" onClick={handleConnect} disabled={authBusy}>
               <IconHeadphones size={16} />
-              {authBusy ? 'Đang tạo mã đăng nhập…' : (auth?.pending?.userCode ? 'Tiếp tục đăng nhập Gmail' : 'Kết nối Gmail')}
+              {authBusy ? 'Đang tạo mã đăng nhập…' : (auth?.pending?.userCode ? 'Tiếp tục đăng nhập Gmail' : 'Kết nối Gmail để cá nhân hoá')}
             </button>
           )}
           <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
