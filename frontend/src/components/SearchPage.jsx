@@ -31,7 +31,7 @@ function YoutubeCover({ item }) {
   );
 }
 
-export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequest, onSearched }) {
+export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequest, onSearched, onOpenDetail }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -396,7 +396,20 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
       {!loading && hasSearched && items.length > 0 && (
         <div className="result-list">
           {items.map((item, index) => (
-            <article className="result-row" key={item.id || `${item.url}-${index}`}>
+            <article
+              className="result-row result-row--clickable"
+              key={item.id || `${item.url}-${index}`}
+              onClick={event => { if (!event.target.closest('button, a')) onOpenDetail?.(item); }}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onOpenDetail?.(item);
+                }
+              }}
+              tabIndex={0}
+              aria-label={`${item.title} — mở trang chi tiết`}
+            >
               <YoutubeCover item={item} />
               <div className="result-info">
                 <h3 title={item.title}>{item.title}</h3>

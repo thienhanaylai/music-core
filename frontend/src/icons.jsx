@@ -56,6 +56,9 @@ export const IconSoundCloud = (props) => (
     <path d="M8 16v-4M11 16V9M14 16v-5M17 16v-3" />
   </Svg>
 );
+export const IconArrowLeft = (props) => (
+  <Svg {...props}><path d="M19 12H5" /><path d="m11 18-6-6 6-6" /></Svg>
+);
 export const IconHistory = (props) => (
   <Svg {...props}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />

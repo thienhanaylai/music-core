@@ -3,7 +3,7 @@ import { api } from '../api';
 import { formatMs, trackArtists } from '../utils';
 import { IconSearch, IconClose, IconPlay, IconPlus, IconMusic, IconDisc } from '../icons';
 
-export default function LocalLibrary({ notify, onPlayNow, onAddToQueue }) {
+export default function LocalLibrary({ notify, onPlayNow, onAddToQueue, onOpenDetail }) {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -134,7 +134,20 @@ export default function LocalLibrary({ notify, onPlayNow, onAddToQueue }) {
       {!loading && hasSearched && !error && items.length > 0 && (
         <div className="result-list">
           {items.map(item => (
-            <article className="result-row local-row" key={item.uri}>
+            <article
+              className="result-row local-row result-row--clickable"
+              key={item.uri}
+              onClick={event => { if (!event.target.closest('button, a')) onOpenDetail?.(item); }}
+              onKeyDown={event => {
+                if (event.target !== event.currentTarget) return;
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onOpenDetail?.(item);
+                }
+              }}
+              tabIndex={0}
+              aria-label={`${item.name} — mở trang chi tiết`}
+            >
               <div className="cover cover--placeholder cover--local" aria-hidden="true">
                 <IconMusic size={24} />
               </div>

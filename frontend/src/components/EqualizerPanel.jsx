@@ -206,17 +206,6 @@ export default function EqualizerPanel({ onClose }) {
             );
           })}
         </div>
-
-        <div className="eq-foot">
-          <span className="eq-hint">Tần số từ 29 Hz đến 15 kHz · dải chỉnh ±12 dB</span>
-          <span className={`eq-save-state ${error ? 'is-error' : saving ? 'is-saving' : ''}`} role="status">
-            {loading ? 'Đang tải…' : saving ? 'Đang áp dụng…' : error ? 'Chưa đồng bộ' : available ? 'Đã đồng bộ' : 'Chưa sẵn sàng'}
-          </span>
-        </div>
-
-        <p className="auth-note">
-          Cài đặt được lưu trên server và tự khôi phục sau khi khởi động lại Mopidy. Không cần thêm engine phát nhạc — EQ chạy ngay trong pipeline GStreamer hiện có.
-        </p>
       </section>
     </div>,
     document.body

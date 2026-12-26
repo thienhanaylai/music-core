@@ -3929,3 +3929,270 @@ code {
     justify-content: center;
   }
 }
+
+/* ===== Song detail page (SoundCloud-style spinning artwork) ===== */
+.rec-card--clickable,
+.result-row--clickable {
+  cursor: pointer;
+}
+
+.rec-card--clickable:focus-visible,
+.result-row--clickable:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.track-detail {
+  gap: 12px;
+}
+
+.track-detail-back {
+  align-self: flex-start;
+  min-height: 38px;
+}
+
+.track-detail-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 460px;
+  padding: 36px 28px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #102033, #0a1119);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: var(--shadow);
+}
+
+.track-detail-backdrop {
+  position: absolute;
+  inset: -40px;
+  overflow: hidden;
+  opacity: 0.32;
+  filter: blur(34px) saturate(1.4);
+  transform: scale(1.15);
+  pointer-events: none;
+}
+
+.track-detail-backdrop img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.track-detail-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 35% 45%, rgba(47, 243, 181, 0.1), transparent 45%),
+    linear-gradient(180deg, rgba(7, 13, 20, 0.35), rgba(7, 13, 20, 0.82));
+  pointer-events: none;
+}
+
+.track-detail-content {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: clamp(28px, 5vw, 64px);
+  width: 100%;
+  max-width: 980px;
+}
+
+.track-vinyl {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 290px;
+  width: 290px;
+  height: 290px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle at 50% 50%, #0a0a0b 0 3px, #17171a 3px 5px, #0c0c0e 5px 7px, #1c1c20 7px 9px);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, 0.6), inset 0 0 0 2px rgba(255, 255, 255, 0.07), inset 0 0 0 10px rgba(0, 0, 0, 0.4);
+  animation: vinylSpin 16s linear infinite;
+  animation-play-state: paused;
+}
+
+.track-vinyl::before {
+  content: "";
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: radial-gradient(circle at 30% 25%, rgba(255, 255, 255, 0.14), transparent 30%);
+  pointer-events: none;
+}
+
+.track-vinyl.is-spinning {
+  animation-play-state: running;
+}
+
+.track-vinyl-cover {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58%;
+  height: 58%;
+  overflow: hidden;
+  background: #0d1622;
+  border: 3px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+}
+
+.track-vinyl-cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.track-vinyl-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  color: var(--accent);
+  background: linear-gradient(135deg, #1d3548, #0d1622);
+}
+
+.track-vinyl-hole {
+  position: absolute;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  background: #05080d;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  border-radius: 50%;
+}
+
+.track-detail-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.track-detail-topline {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.track-detail-badge {
+  padding: 3px 8px;
+  color: var(--text-2);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.track-detail-badge.is-live {
+  color: #ffffff;
+  background: rgba(220, 38, 38, 0.88);
+  border-color: rgba(255, 120, 120, 0.5);
+}
+
+.track-detail-playing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.track-detail-info h1 {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #ffffff;
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.track-detail-artists {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 1rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.track-detail-album {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.track-detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.track-detail-copy {
+  width: 44px;
+  height: 44px;
+}
+
+@keyframes vinylSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@media (max-width: 860px) {
+  .track-detail-hero {
+    padding: 24px 16px 26px;
+  }
+
+  .track-detail-content {
+    flex-direction: column;
+    gap: 22px;
+    text-align: center;
+  }
+
+  .track-vinyl {
+    flex-basis: 210px;
+    width: 210px;
+    height: 210px;
+  }
+
+  .track-detail-topline {
+    justify-content: center;
+  }
+
+  .track-detail-actions {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .track-detail-actions .btn-lg {
+    flex: 1 1 100%;
+    min-height: 44px;
+  }
+
+  .track-detail-copy {
+    flex: 0 0 44px;
+  }
+
+  .track-detail-info h1 {
+    font-size: clamp(1.4rem, 7vw, 1.9rem);
+  }
+}

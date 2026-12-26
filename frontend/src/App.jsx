@@ -8,6 +8,7 @@ import PlayerBar from './components/PlayerBar.jsx';
 import InstallHelp from './components/InstallHelp.jsx';
 import HeaderSearch from './components/HeaderSearch.jsx';
 import SidebarHistory from './components/SidebarHistory.jsx';
+import TrackDetail from './components/TrackDetail.jsx';
 import {
   IconLogo, IconYoutube, IconDisc, IconQueue, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
@@ -21,8 +22,29 @@ function getInitialView() {
   return 'recommend';
 }
 
+function toDetailTrack(item) {
+  if (!item) return null;
+  const artists = Array.isArray(item.artists)
+    ? item.artists.map(artist => (typeof artist === 'string' ? artist : artist?.name)).filter(Boolean)
+    : [];
+  return {
+    ...item,
+    id: item.id || item.uri || item.url || item.name,
+    uri: item.uri || '',
+    title: item.title || item.name || 'Không rõ tên bài',
+    artists,
+    album: item.album?.name || (typeof item.album === 'string' ? item.album : null),
+    durationSeconds: Number.isFinite(item.durationSeconds)
+      ? item.durationSeconds
+      : (Number.isFinite(item.length) ? Math.round(item.length / 1000) : null),
+    thumbnail: item.thumbnail || item.album?.images?.[0]?.uri || null,
+    source: item.source || (String(item.uri || '').startsWith('local:track:') ? 'local' : 'youtube')
+  };
+}
+
 export default function App() {
   const [view, setView] = useState(getInitialView);
+  const [detailTrack, setDetailTrack] = useState(null);
   const [searchRequest, setSearchRequest] = useState({ term: '', source: 'youtube', id: 0 });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
@@ -72,7 +94,18 @@ export default function App() {
     };
   }, [notify]);
 
+  const goToView = useCallback(nextView => {
+    setDetailTrack(null);
+    setView(nextView);
+  }, []);
+
+  const openTrackDetail = useCallback(item => {
+    const normalized = toDetailTrack(item);
+    if (normalized) setDetailTrack(normalized);
+  }, []);
+
   const handleHeaderSearch = useCallback((term, source = 'youtube') => {
+    setDetailTrack(null);
     setSearchRequest(prev => ({ term, source: source === 'soundcloud' ? 'soundcloud' : 'youtube', id: prev.id + 1 }));
     setView('search');
   }, []);
@@ -381,7 +414,7 @@ export default function App() {
             <button
               type="button"
               className={`nav-item ${view === 'recommend' ? 'nav-item--active' : ''}`}
-              onClick={() => setView('recommend')}
+              onClick={() => goToView('recommend')}
               aria-current={view === 'recommend' ? 'page' : undefined}
             >
               <span className="nav-icon"><IconSpark size={20} /></span>
@@ -393,7 +426,7 @@ export default function App() {
             <button
               type="button"
               className={`nav-item ${view === 'search' ? 'nav-item--active' : ''}`}
-              onClick={() => setView('search')}
+              onClick={() => goToView('search')}
               aria-current={view === 'search' ? 'page' : undefined}
             >
               <span className="nav-icon"><IconYoutube size={20} /></span>
@@ -405,7 +438,7 @@ export default function App() {
             <button
               type="button"
               className={`nav-item ${view === 'local' ? 'nav-item--active' : ''}`}
-              onClick={() => setView('local')}
+              onClick={() => goToView('local')}
               aria-current={view === 'local' ? 'page' : undefined}
             >
               <span className="nav-icon"><IconDisc size={20} /></span>
@@ -417,7 +450,7 @@ export default function App() {
             <button
               type="button"
               className={`nav-item nav-item--queue ${view === 'queue' ? 'nav-item--active' : ''}`}
-              onClick={() => setView('queue')}
+              onClick={() => goToView('queue')}
               aria-current={view === 'queue' ? 'page' : undefined}
             >
               <span className="nav-icon"><IconQueue size={20} /></span>
@@ -453,22 +486,35 @@ export default function App() {
         </aside>
 
         <main className="main-content">
-          {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
-          {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} onSearched={refreshHistory} />}
-          {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
-          {view === 'queue' && (
-            <div className="mobile-queue-view">
-              <QueuePanel
-                queue={queue}
-                player={player}
-                options={options}
-                onPlay={handleQueuePlay}
-                onRemove={handleRemove}
-                onClear={handleClear}
-                onToggleOption={handleToggleOption}
-                titleId="queue-title-mobile"
-              />
-            </div>
+          {detailTrack ? (
+            <TrackDetail
+              track={detailTrack}
+              player={player}
+              onBack={() => setDetailTrack(null)}
+              onPlayNow={handlePlayNow}
+              onAddToQueue={handleAddToQueue}
+              notify={notify}
+            />
+          ) : (
+            <>
+              {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onOpenDetail={openTrackDetail} />}
+              {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} onSearched={refreshHistory} onOpenDetail={openTrackDetail} />}
+              {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onOpenDetail={openTrackDetail} />}
+              {view === 'queue' && (
+                <div className="mobile-queue-view">
+                  <QueuePanel
+                    queue={queue}
+                    player={player}
+                    options={options}
+                    onPlay={handleQueuePlay}
+                    onRemove={handleRemove}
+                    onClear={handleClear}
+                    onToggleOption={handleToggleOption}
+                    titleId="queue-title-mobile"
+                  />
+                </div>
+              )}
+            </>
           )}
         </main>
       </div>

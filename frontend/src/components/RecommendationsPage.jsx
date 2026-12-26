@@ -40,10 +40,27 @@ function RecCover({ item }) {
   );
 }
 
-function RecCard({ item, sectionId, busyKey, onAction }) {
+function RecCard({ item, sectionId, busyKey, onAction, onOpenDetail }) {
   const busy = busyKey === `${sectionId}-${item.id}`;
+  function handleOpen(event) {
+    if (event.target.closest('button, a')) return;
+    onOpenDetail?.(item);
+  }
+  function handleKeyDown(event) {
+    if (event.target !== event.currentTarget) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onOpenDetail?.(item);
+    }
+  }
   return (
-    <article className="rec-card">
+    <article
+      className="rec-card rec-card--clickable"
+      onClick={handleOpen}
+      onKeyDown={handleKeyDown}
+      tabIndex={0}
+      aria-label={`${item.title} — mở trang chi tiết`}
+    >
       <div className="rec-card-media">
         <RecCover item={item} />
         {(item.isLive || Number.isFinite(item.durationSeconds) || item.isPlaylist) && (
@@ -91,7 +108,7 @@ function RecCard({ item, sectionId, busyKey, onAction }) {
   );
 }
 
-export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue }) {
+export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, onOpenDetail }) {
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -390,6 +407,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
                   sectionId={section.id}
                   busyKey={busyKey}
                   onAction={handleAction}
+                  onOpenDetail={onOpenDetail}
                 />
               ))}
             </div>
