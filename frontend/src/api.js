@@ -1,12 +1,3 @@
-let unauthorizedHandler = null;
-
-export function setUnauthorizedHandler(handler) {
-  unauthorizedHandler = handler;
-  return () => {
-    if (unauthorizedHandler === handler) unauthorizedHandler = null;
-  };
-}
-
 export class ApiError extends Error {
   constructor(message, status = 0, code = 'REQUEST_FAILED') {
     super(message);
@@ -16,7 +7,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, { method = 'GET', body, signal, handleUnauthorized = true } = {}) {
+export async function api(path, { method = 'GET', body, signal } = {}) {
   const options = {
     method,
     credentials: 'same-origin',
@@ -40,13 +31,6 @@ export async function api(path, { method = 'GET', body, signal, handleUnauthoriz
     data = text ? JSON.parse(text) : null;
   } catch {
     data = null;
-  }
-  if (response.status === 401) {
-    if (handleUnauthorized && unauthorizedHandler) unauthorizedHandler();
-    const message = data?.error?.code === 'UNAUTHORIZED' && /token/i.test(data?.error?.message || '')
-      ? 'API token không đúng.'
-      : 'Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.';
-    throw new ApiError(message, 401, data?.error?.code || 'UNAUTHORIZED');
   }
   if (!response.ok) {
     throw new ApiError(

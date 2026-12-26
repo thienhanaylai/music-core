@@ -10,7 +10,10 @@ const provider = new YoutubeMetadataProvider(config);
 const search = new SearchService(provider, config);
 const mopidy = new MopidyClient(config.mopidyUrl);
 const events = new EventHub(config.mopidyUrl);
-const app = createApp({ config, search, mopidy, events, logger: { level: 'info', redact: ['req.headers.authorization'], serializers: {req: req => ({ method: req.method, url: req.url.split('?')[0] })} } });
+const app = createApp({
+  config, search, mopidy, events,
+  logger: { level: 'info', serializers: { req: req => ({ method: req.method, url: req.url.split('?')[0] }) } }
+});
 try {
   await app.listen({ host: config.host, port: config.port });
   // Start session once in background; failures never block the local player.

@@ -5,7 +5,7 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
 ## Tính năng
 
 - **Web UI React (Vite)** hiện đại, responsive, có sẵn tại `http://<BIND_ADDRESS>:8090/`:
-  - Đăng nhập bằng API token qua cookie `HttpOnly` + `SameSite=Strict` (không lưu token trong localStorage hay bundle frontend).
+  - Truy cập trực tiếp trong LAN, không cần token hay đăng nhập (chỉ dùng nội bộ).
   - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; mở link chính thức YouTube để nghe.
   - Quản lý hàng đợi nhạc local, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
@@ -18,13 +18,12 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
 
 ```
 Web UI React (Vite) + REST/SSE client
-    │  Cookie phiên HttpOnly hoặc Bearer token
+    │  HTTP nội bộ (không cần token)
     ▼
 Fastify :8090 ── SearchService ── LRU TTL ── YouTube.js metadata
     │
     ├─ /api/v1/library, /queue, /player ── JSON-RPC ── Mopidy :6680 (internal)
     ├─ /api/v1/events ── 1 WebSocket tới Mopidy, nhiều SSE client
-    ├─ /api/v1/login /logout /session ── cookie HttpOnly
     └─ / (public/index.html + assets) ── Web UI React đã build
                                             │ GStreamer
                                             ▼
@@ -37,8 +36,6 @@ Yêu cầu: Linux x86_64/arm64, Docker + Compose v2, card âm thanh đã đượ
 
 ```bash
 cp .env.example .env
-# Cài token ngẫu nhiên, không dùng CHANGE_ME
-sed -i "s/^API_TOKEN=.*/API_TOKEN=$(openssl rand -hex 32)/" .env
 chmod 600 .env
 
 ls -l /dev/snd
@@ -88,17 +85,14 @@ Muốn đổi thiết bị: sửa `ALSA_DEVICE` trong `.env` rồi chạy `docke
 
 ## 3. Web UI React
 
-Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP LAN).
+Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP LAN). **Truy cập trực tiếp, không cần token hay đăng nhập** (dành cho mạng nội bộ tin cậy).
 
-1. Nhập **API token** trong `/opt/music-core/.env` để đăng nhập. Ví dụ lấy token trên server:
-   ```bash
-   sudo grep ^API_TOKEN=/opt/music-core/.env
-   ```
-   Đăng nhập thành công sẽ tạo cookie phiên `HttpOnly; SameSite=Strict` (không lưu token trong localStorage).
-2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập; kết quả hiển thị dạng danh sách gọn kèm nút **Mở YouTube** (trình phát chính thức).
-3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
-4. Panel **Hàng đợi** bên phải: xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
-5. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
+1. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập; kết quả hiển thị dạng danh sách gọn kèm nút **Mở YouTube** (trình phát chính thức).
+2. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
+3. Panel **Hàng đợi** bên phải: xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
+4. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
+
+Lưu ý bảo mật: vì không có token, chỉ bind LAN/localhost và không public trực tiếp ra Internet. Nếu cần truy cập từ xa, dùng VPN hoặc reverse proxy có xác thực + HTTPS.
 
 ### Phát triển frontend (tuỳ chọn)
 
@@ -116,20 +110,19 @@ Frontend nằm trong `frontend/` (React 19 + Vite). Source backend nằm trong `
 ```bash
 set -a; . ./.env; set +a
 BASE="http://127.0.0.1:${PORT:-8090}"
-AUTH="Authorization: Bearer $API_TOKEN"
 
-curl -fsS -H "$AUTH" "$BASE/api/v1/ready"
+curl -fsS "$BASE/api/v1/ready"
 
 # Search YouTube Music metadata
-curl -sS -G -H "$AUTH" "$BASE/api/v1/search" \
+curl -sS -G "$BASE/api/v1/search" \
   --data-urlencode 'q=nhạc acoustic' --data-urlencode 'limit=15'
 
 # Gợi ý khi nhập
-curl -sS -G -H "$AUTH" "$BASE/api/v1/suggest" \
+curl -sS -G "$BASE/api/v1/suggest" \
   --data-urlencode 'q=nhạc ac' --data-urlencode 'limit=8'
 
 # Search thư viện được phép phát local
-curl -sS -G -H "$AUTH" "$BASE/api/v1/library/search" \
+curl -sS -G "$BASE/api/v1/library/search" \
   --data-urlencode 'q=sample'
 ```
 
@@ -137,16 +130,16 @@ Dùng URI `local:track:...` có trong kết quả library/search để queue. Kh
 
 ```bash
 # Thay bằng URI thực trả về bởi local search
-curl -fsS -H "$AUTH" -H 'Content-Type: application/json' \
+curl -fsS -H 'Content-Type: application/json' \
   -X POST "$BASE/api/v1/queue" -d '{"uri":"local:track:sample.wav"}'
-curl -fsS -H "$AUTH" -H 'Content-Type: application/json' \
+curl -fsS -H 'Content-Type: application/json' \
   -X POST "$BASE/api/v1/player/play" -d '{}'
-curl -fsS -H "$AUTH" "$BASE/api/v1/player"
-curl -fsS -H "$AUTH" -X PUT -H 'Content-Type: application/json' \
+curl -fsS "$BASE/api/v1/player"
+curl -fsS -X PUT -H 'Content-Type: application/json' \
   "$BASE/api/v1/player/volume" -d '{"volume":35}'
 ```
 
-Xem [API contract](docs/API.md) và [ví dụ tích hợp frontend](docs/frontend-client.js). Mọi API ngoài healthz/login yêu cầu bearer token hoặc cookie phiên hợp lệ. Không hardcode token trong frontend bundle hoặc localStorage. Khi public frontend, dùng HTTPS/ reverse proxy; SSE cần tắt response buffering (Nginx: `proxy_buffering off;`).
+Xem [API contract](docs/API.md) và [ví dụ tích hợp frontend](docs/frontend-client.js). Triển khai nội bộ không yêu cầu token; chỉ mở LAN/localhost và không public trực tiếp ra Internet. SSE cần tắt response buffering (Nginx: `proxy_buffering off;`).
 
 ## 5. Mục tiêu hiệu năng (SLO)
 
@@ -169,8 +162,8 @@ npm test
 npm run bench
 
 # Kiểm tra API live (metadata only). Dùng từ khóa mới cho MISS.
-API_TOKEN="$API_TOKEN" API_URL="$BASE" npm run check:live -- 'nhạc acoustic'
-curl -fsS -H "$AUTH" "$BASE/api/v1/metrics"
+API_URL="$BASE" npm run check:live -- 'nhạc acoustic'
+curl -fsS "$BASE/api/v1/metrics"
 docker stats --no-stream
 ```
 

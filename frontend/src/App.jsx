@@ -1,18 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api, setUnauthorizedHandler } from './api';
-import LoginScreen from './components/LoginScreen.jsx';
+import { api } from './api';
 import SearchPage from './components/SearchPage.jsx';
 import LocalLibrary from './components/LocalLibrary.jsx';
 import QueuePanel from './components/QueuePanel.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import {
-  IconLogo, IconYoutube, IconDisc, IconQueue, IconLogout, IconHeadphones, IconCheck, IconClose
+  IconLogo, IconYoutube, IconDisc, IconHeadphones, IconCheck, IconClose
 } from './icons.jsx';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export default function App() {
-  const [auth, setAuth] = useState('checking');
   const [view, setView] = useState('search');
   const [player, setPlayer] = useState({ state: 'stopped', track: null, positionMs: 0, volume: null });
   const [queue, setQueue] = useState([]);
@@ -34,19 +32,6 @@ export default function App() {
     clearTimeout(volumeTimer.current);
   }, []);
 
-  useEffect(() => setUnauthorizedHandler(() => {
-    setLive(false);
-    setAuth('loggedout');
-  }), []);
-
-  useEffect(() => {
-    let cancelled = false;
-    api('/session')
-      .then(() => { if (!cancelled) setAuth('loggedin'); })
-      .catch(() => { if (!cancelled) setAuth('loggedout'); });
-    return () => { cancelled = true; };
-  }, []);
-
   const refreshPlayer = useCallback(async () => {
     try {
       const data = await api('/player');
@@ -57,9 +42,10 @@ export default function App() {
           positionMs: Number.isFinite(data.positionMs) ? data.positionMs : 0,
           volume: Number.isFinite(data.volume) ? data.volume : prev.volume
         }));
+        setMopidy(prev => (prev.status === 'offline' ? { ...prev, status: 'online' } : prev));
       }
-    } catch (err) {
-      if (err?.status !== 401) setMopidy({ status: 'offline', version: null });
+    } catch {
+      setMopidy({ status: 'offline', version: null });
     }
   }, []);
 
@@ -68,7 +54,7 @@ export default function App() {
       const data = await api('/queue');
       setQueue(Array.isArray(data) ? data : []);
     } catch {
-      /* handled by global unauthorized handler */
+      /* transient errors are retried by SSE/polling */
     }
   }, []);
 
@@ -85,13 +71,12 @@ export default function App() {
     try {
       const data = await api('/ready');
       setMopidy({ status: 'online', version: data?.mopidy || null });
-    } catch (err) {
-      if (err?.status !== 401) setMopidy({ status: 'offline', version: null });
+    } catch {
+      setMopidy({ status: 'offline', version: null });
     }
   }, []);
 
   useEffect(() => {
-    if (auth !== 'loggedin') return undefined;
     refreshPlayer();
     refreshQueue();
     refreshOptions();
@@ -100,10 +85,9 @@ export default function App() {
       if (document.visibilityState === 'visible') refreshPlayer();
     }, 1000);
     return () => clearInterval(poll);
-  }, [auth, refreshPlayer, refreshQueue, refreshOptions, checkReady]);
+  }, [refreshPlayer, refreshQueue, refreshOptions, checkReady]);
 
   useEffect(() => {
-    if (auth !== 'loggedin') return undefined;
     let source;
     let timer = null;
     try {
@@ -134,25 +118,7 @@ export default function App() {
       source.close();
       setLive(false);
     };
-  }, [auth, refreshPlayer, refreshQueue, refreshOptions, checkReady]);
-
-  const handleLogin = useCallback(() => {
-    setAuth('loggedin');
-    notify('Đăng nhập thành công. Chúc bạn nghe nhạc vui vẻ!', 'success');
-  }, [notify]);
-
-  const handleLogout = useCallback(async () => {
-    try {
-      await api('/logout', { method: 'POST' });
-    } catch {
-      /* still show login screen */
-    }
-    setLive(false);
-    setQueue([]);
-    setOptions({ repeat: false, random: false, consume: false });
-    setPlayer({ state: 'stopped', track: null, positionMs: 0, volume: null });
-    setAuth('loggedout');
-  }, []);
+  }, [refreshPlayer, refreshQueue, refreshOptions, checkReady]);
 
   const runPlayerAction = useCallback(async (path, body) => {
     try {
@@ -160,7 +126,7 @@ export default function App() {
       await sleep(140);
       await Promise.all([refreshPlayer(), refreshQueue()]);
     } catch (err) {
-      if (err?.status !== 401) notify(err?.message || 'Thao tác trình phát thất bại.', 'error');
+      notify(err?.message || 'Thao tác trình phát thất bại.', 'error');
     }
   }, [notify, refreshPlayer, refreshQueue]);
 
@@ -189,7 +155,7 @@ export default function App() {
     try {
       await api('/player/seek', { method: 'PUT', body: { positionMs: value } });
     } catch (err) {
-      if (err?.status !== 401) notify(err?.message || 'Không thể tua bài hát.', 'error');
+      notify(err?.message || 'Không thể tua bài hát.', 'error');
       refreshPlayer();
     }
   }, [notify, refreshPlayer]);
@@ -202,7 +168,7 @@ export default function App() {
       try {
         await api('/player/volume', { method: 'PUT', body: { volume: value } });
       } catch (err) {
-        if (err?.status !== 401) notify(err?.message || 'Không thể đổi âm lượng.', 'error');
+        notify(err?.message || 'Không thể đổi âm lượng.', 'error');
         refreshPlayer();
       }
     }, 180);
@@ -214,7 +180,7 @@ export default function App() {
       await sleep(140);
       await Promise.all([refreshPlayer(), refreshQueue()]);
     } catch (err) {
-      if (err?.status !== 401) notify(err?.message || 'Không thể phát bài này.', 'error');
+      notify(err?.message || 'Không thể phát bài này.', 'error');
     }
   }, [notify, refreshPlayer, refreshQueue]);
 
@@ -223,7 +189,7 @@ export default function App() {
       await api(`/queue/${tlid}`, { method: 'DELETE' });
       await Promise.all([refreshQueue(), refreshPlayer()]);
     } catch (err) {
-      if (err?.status !== 401) notify(err?.message || 'Không thể xoá bài khỏi hàng đợi.', 'error');
+      notify(err?.message || 'Không thể xoá bài khỏi hàng đợi.', 'error');
     }
   }, [notify, refreshQueue, refreshPlayer]);
 
@@ -234,7 +200,7 @@ export default function App() {
       await Promise.all([refreshQueue(), refreshPlayer()]);
       notify('Đã xoá toàn bộ hàng đợi.', 'info');
     } catch (err) {
-      if (err?.status !== 401) notify(err?.message || 'Không thể xoá hàng đợi.', 'error');
+      notify(err?.message || 'Không thể xoá hàng đợi.', 'error');
     }
   }, [queue.length, notify, refreshQueue, refreshPlayer]);
 
@@ -246,7 +212,7 @@ export default function App() {
       await refreshOptions();
     } catch (err) {
       setOptions(prev => ({ ...prev, [key]: !next }));
-      if (err?.status !== 401) notify(err?.message || 'Không thể đổi tuỳ chọn phát.', 'error');
+      notify(err?.message || 'Không thể đổi tuỳ chọn phát.', 'error');
     }
   }, [options, refreshOptions, notify]);
 
@@ -267,20 +233,6 @@ export default function App() {
     notify('Đã thêm bài vào hàng đợi.', 'success');
   }, [refreshQueue, notify]);
 
-  if (auth === 'checking') {
-    return (
-      <div className="boot-screen">
-        <IconLogo size={56} />
-        <div className="spinner" />
-        <p>Đang kiểm tra phiên đăng nhập…</p>
-      </div>
-    );
-  }
-
-  if (auth === 'loggedout') {
-    return <LoginScreen onLogin={handleLogin} />;
-  }
-
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -296,9 +248,6 @@ export default function App() {
             <i className="status-dot" />
             Mopidy {mopidy.status === 'online' ? (mopidy.version ? mopidy.version.replace(/^Mopidy\s*/i, '') : 'online') : (mopidy.status === 'checking' ? 'đang kiểm tra…' : 'offline')}
           </span>
-          <button type="button" className="btn btn-ghost" onClick={handleLogout} title="Đăng xuất khỏi phiên này">
-            <IconLogout size={17} /> Đăng xuất
-          </button>
         </div>
       </header>
 

@@ -1,11 +1,11 @@
-// Illustrative frontend helper. In production call same-origin backend with
-// session auth / BFF. Do not bundle a deployment API token into public assets.
-export function createMusicApi({ base = '', getToken }) {
+// Illustrative frontend helper for the internal/local deployment.
+// No API token or session auth is required. Deploy only on a trusted LAN
+// (or protect with a reverse proxy/firewall if exposed outside the LAN).
+export function createMusicApi({ base = '' } = {}) {
   async function request(path, { method = 'GET', body, signal } = {}) {
     const response = await fetch(base + '/api/v1/' + path, {
       method, signal,
       headers: {
-        Authorization: 'Bearer ' + getToken(),
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' })
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) })

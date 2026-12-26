@@ -1,9 +1,6 @@
-// Search metadata only; never requests/downloads audio.
-import { performance } from 'node:perf_hooks';
+// Local internal deployment: no API token required.
 const base=process.env.API_URL ?? 'http://127.0.0.1:8090';
-const token=process.env.API_TOKEN;
-if(!token) throw Error('Set API_TOKEN');
-const headers={authorization:'Bearer '+token};
+const headers={};
 const q=process.argv[2]??'nhạc acoustic';
 for(const kind of ['search','search','suggest','suggest']){
   const start=performance.now();

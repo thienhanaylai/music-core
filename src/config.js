@@ -7,12 +7,7 @@ const int = (name, fallback, min, max) => {
 };
 
 export function loadConfig() {
-  const token = process.env.API_TOKEN;
-  if (!token || token === 'CHANGE_ME' || token.length < 24) {
-    throw new Error('Set API_TOKEN to a strong random value (at least 24 characters).');
-  }
   return {
-    token,
     port: int('PORT', 8090, 1, 65535),
     host: process.env.HOST ?? '127.0.0.1',
     mopidyUrl: process.env.MOPIDY_URL ?? 'http://127.0.0.1:6680',
