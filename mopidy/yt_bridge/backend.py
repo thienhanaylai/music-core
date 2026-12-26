@@ -216,11 +216,11 @@ class YouTubeBridgePlaybackProvider(backend.PlaybackProvider):
 
 
 class YouTubeBridgeBackend(pykka.ThreadingActor, backend.Backend):
-    uri_schemes = ["youtube"]
+    uri_schemes = ["youtube", "soundcloud"]
 
     def __init__(self, config, audio):
         super().__init__()
-        self.uri_schemes = ["youtube"]
+        self.uri_schemes = ["youtube", "soundcloud"]
         self.library = YouTubeBridgeLibraryProvider(self)
         self.playback = YouTubeBridgePlaybackProvider(audio=audio, backend=self)
         self.playlists = None
