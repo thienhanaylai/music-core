@@ -32,6 +32,8 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | POST | /api/v1/player/previous | — | Mopidy result |
 | PUT | /api/v1/player/seek | {positionMs: integer >= 0} | boolean |
 | PUT | /api/v1/player/volume | {volume: integer 0–100} | boolean |
+| GET | /api/v1/player/eq | — | {available,bands:[10 số dB],min,max,frequencies:[10 Hz]} |
+| PUT | /api/v1/player/eq | {bands:[10 số -12..12 dB]} | {available,bands,min,max,frequencies} — áp dụng ngay vào equalizer-10bands trong pipeline GStreamer của Mopidy |
 | GET | /api/v1/events | Accept: text/event-stream | SSE events |
 | GET | /api/v1/metrics | — | search counters, memory, uptime |
 

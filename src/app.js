@@ -33,7 +33,7 @@ const bodySchema = (properties, required = Object.keys(properties)) => ({
   body: { type: 'object', properties, required, additionalProperties: false }
 });
 
-export function createApp({ config, search, mopidy, events, logger = false }) {
+export function createApp({ config, search, mopidy, eq, events, logger = false }) {
   const app = Fastify({ logger, bodyLimit: 16384, requestTimeout: 30000, connectionTimeout: 15000 });
 
   app.addHook('onRequest', async (request, reply) => {
@@ -147,6 +147,21 @@ export function createApp({ config, search, mopidy, events, logger = false }) {
     request => mopidy.rpc('core.playback.seek', { time_position: request.body.positionMs }));
   app.put('/api/v1/player/volume', { schema: bodySchema({ volume: { type: 'integer', minimum: 0, maximum: 100 } }) },
     request => mopidy.rpc('core.mixer.set_volume', { volume: request.body.volume }));
+  app.get('/api/v1/player/eq', async () => {
+    if (!eq) throw new AppError(503, 'EQ_UNAVAILABLE', 'Equalizer chưa được cấu hình.');
+    return eq.status();
+  });
+  app.put('/api/v1/player/eq', {
+    schema: bodySchema({
+      bands: {
+        type: 'array', minItems: 10, maxItems: 10,
+        items: { type: 'number', minimum: -12, maximum: 12 }
+      }
+    })
+  }, async request => {
+    if (!eq) throw new AppError(503, 'EQ_UNAVAILABLE', 'Equalizer chưa được cấu hình.');
+    return eq.setBands(request.body.bands);
+  });
   app.get('/api/v1/queue/options', async () => {
     const [repeat, random, consume] = await Promise.all([
       mopidy.rpc('core.tracklist.get_repeat'),

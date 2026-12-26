@@ -51,3 +51,38 @@ export class MopidyClient {
     return { state, track, positionMs, volume };
   }
 }
+
+export class MopidyEqClient {
+  constructor(url, timeout = 4000) {
+    this.url = new URL(url);
+    this.timeout = timeout;
+  }
+  async request(path, { method = 'GET', body } = {}) {
+    let response;
+    try {
+      response = await fetch(new URL(path, this.url), {
+        method,
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(this.timeout)
+      });
+    } catch {
+      throw new AppError(502, 'EQ_UNAVAILABLE', 'Không kết nối được bộ equalizer của Mopidy.');
+    }
+    let data = null;
+    try { data = await response.json(); } catch { /* ignore invalid JSON */ }
+    if (!response.ok) {
+      if (response.status === 400 || response.status === 404) {
+        throw new AppError(response.status, data?.error?.code ?? 'EQ_REQUEST_INVALID', data?.error?.message ?? 'Yêu cầu equalizer không hợp lệ.');
+      }
+      throw new AppError(502, 'EQ_UNAVAILABLE', data?.error?.message || 'Không cập nhật được equalizer Mopidy.');
+    }
+    return data;
+  }
+  status() {
+    return this.request('/eq');
+  }
+  setBands(bands) {
+    return this.request('/eq', { method: 'PUT', body: { bands } });
+  }
+}

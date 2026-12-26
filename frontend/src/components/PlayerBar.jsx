@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { formatClock, formatMs, trackArtists, trackTitle, trackDurationMs } from '../utils';
+import EqualizerPanel from './EqualizerPanel.jsx';
 import {
-  IconPlay, IconPause, IconStop, IconNext, IconPrev, IconVolume, IconMute, IconMusic, IconDisc
+  IconPlay, IconPause, IconStop, IconNext, IconPrev, IconVolume, IconMute, IconMusic, IconDisc, IconEqualizer
 } from '../icons';
 
 export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev, onSeek, onVolume }) {
@@ -13,6 +14,7 @@ export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev,
   const [seekValue, setSeekValue] = useState(0);
   const [seeking, setSeeking] = useState(false);
   const [volume, setVolume] = useState(Number.isFinite(player?.volume) ? player.volume : 0);
+  const [eqOpen, setEqOpen] = useState(false);
 
   useEffect(() => {
     if (!seeking) setSeekValue(Math.min(Math.max(positionMs, 0), durationMs || 0));
@@ -99,6 +101,17 @@ export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev,
       <div className="player-volume">
         <button
           type="button"
+          className={`icon-button volume-icon eq-toggle ${eqOpen ? 'is-active' : ''}`}
+          onClick={() => setEqOpen(open => !open)}
+          aria-label="Mở equalizer 10 băng tần"
+          title="Equalizer 10 băng tần"
+          aria-expanded={eqOpen}
+          aria-haspopup="dialog"
+        >
+          <IconEqualizer size={20} />
+        </button>
+        <button
+          type="button"
           className="icon-button volume-icon"
           onClick={() => onVolume(volume > 0 ? 0 : 80)}
           aria-label={volume > 0 ? 'Tắt tiếng' : 'Bật tiếng'}
@@ -123,6 +136,7 @@ export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev,
         />
         <span className="volume-value">{volume}</span>
       </div>
+      {eqOpen && <EqualizerPanel onClose={() => setEqOpen(false)} />}
     </footer>
   );
 }

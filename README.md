@@ -13,7 +13,7 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
   - Giao diện responsive cho máy tính, tablet và điện thoại.
 - **YouTube.js (`youtubei.js`)** tìm metadata YouTube Music; khi chọn bài, API tạo URI `youtube:video/...` và Mopidy container resolve audio bằng **yt-dlp + Deno** rồi phát qua GStreamer/ALSA ra loa server.
-- **Mopidy** phát cả **nhạc local được phép sử dụng** (`local:track:...`) lẫn **âm thanh YouTube** (`youtube:video/...`), quản lý hàng đợi và âm lượng.
+- **Mopidy** phát cả **nhạc local được phép sử dụng** (`local:track:...`) lẫn **âm thanh YouTube** (`youtube:video/...`), quản lý hàng đợi và âm lượng. Pipeline GStreamer có sẵn `audioconvert ! audioresample ! equalizer-10bands name=eq ! audioconvert ! audioresample ! alsasink`, điều khiển bởi extension `yt_bridge` qua cổng nội bộ 6681 (không publish ra host), nên EQ 10 băng tần chạy ngay trong engine hiện tại.
 - Hai tác vụ độc lập để lỗi từ YouTube không làm dừng nhạc local.
 
 ## Kiến trúc
@@ -95,7 +95,7 @@ Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP
 3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
 4. Panel **Hàng đợi** bên phải (trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
 5. **Thanh tìm kiếm nhanh trên header** (mọi tab): gõ từ khoá hoặc focus để xem gợi ý nhanh theo gu nhạc + gợi ý YouTube; chọn/Enter sẽ chuyển sang tab Khám phá và tìm ngay.
-6. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
+6. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, nút **Equalizer** (10 băng tần, preset Phẳng/Lofi/Bass Boost/Vocal/Rock/Pop/Treble Boost, áp dụng trực tiếp trong pipeline GStreamer của Mopidy, tự lưu và khôi phục sau restart), trạng thái realtime.
 
 **Đề xuất & Gmail:** tab **Đề xuất** luôn có nguồn công khai của YouTube Music (explore/home feed theo khu vực `YOUTUBE_REGION`/`YOUTUBE_LANG`, cache `RECOMMEND_CACHE_TTL_MS`). Khi bấm **Kết nối Gmail**, API dùng luồng **Google OAuth device-code** của YouTube (mã tại `google.com/device`, không cần tạo Google Cloud project hay HTTPS redirect); sau khi đăng nhập, `getHomeFeed()` trả về đề xuất cá nhân hoá. Token OAuth được lưu server-side trong volume Docker `api-data` (`YOUTUBE_AUTH_FILE=/data/youtube-auth.json`, `chmod 600`), không gửi xuống trình duyệt; **Ngắt kết nối** sẽ xoá token và quay về đề xuất công khai. Đây là luồng không chính thức của YouTube TV/YouTube.js và có thể bị Google thay đổi hoặc giới hạn tài khoản; dùng có trách nhiệm.
 

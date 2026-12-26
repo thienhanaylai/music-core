@@ -42,6 +42,14 @@ export const IconVolume = (props) => (
 export const IconMute = (props) => (
   <Svg {...props}><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="m16 9 5 6M21 9l-5 6" /></Svg>
 );
+export const IconEqualizer = (props) => (
+  <Svg {...props}>
+    <path d="M5 4v5M5 15v5M12 4v2M12 12v8M19 4v8M19 18v2" />
+    <rect x="3" y="9" width="4" height="6" rx="1.2" />
+    <rect x="10" y="6" width="4" height="6" rx="1.2" />
+    <rect x="17" y="12" width="4" height="6" rx="1.2" />
+  </Svg>
+);
 export const IconMusic = (props) => (
   <Svg {...props}><path d="M9 18V5l10-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="16" cy="16" r="3" /></Svg>
 );

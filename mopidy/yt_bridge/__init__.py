@@ -15,5 +15,8 @@ class Extension(ext.Extension):
 
     def setup(self, registry):
         from .backend import YouTubeBridgeBackend
+        from .eq import install_eq_patch, start_eq_server
 
+        install_eq_patch()
+        start_eq_server()
         registry.add("backend", YouTubeBridgeBackend)

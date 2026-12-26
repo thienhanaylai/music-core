@@ -11,6 +11,7 @@ export function loadConfig() {
     port: int('PORT', 8090, 1, 65535),
     host: process.env.HOST ?? '127.0.0.1',
     mopidyUrl: process.env.MOPIDY_URL ?? 'http://127.0.0.1:6680',
+    eqUrl: process.env.MOPIDY_EQ_URL ?? 'http://127.0.0.1:6681',
     lang: process.env.YOUTUBE_LANG ?? 'vi',
     region: process.env.YOUTUBE_REGION ?? 'VN',
     authFile: process.env.YOUTUBE_AUTH_FILE ?? '/data/youtube-auth.json',

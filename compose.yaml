@@ -9,6 +9,7 @@ services:
       HOST: 0.0.0.0
       PORT: "8090"
       MOPIDY_URL: http://mopidy:6680
+      MOPIDY_EQ_URL: http://mopidy:6681
       NODE_OPTIONS: --max-old-space-size=256
       YOUTUBE_AUTH_FILE: /data/youtube-auth.json
     volumes:
@@ -27,7 +28,7 @@ services:
   mopidy:
     build: ./mopidy
     restart: unless-stopped
-    command: ["-o", "audio/output=alsasink device=${ALSA_DEVICE:-default}"]
+    command: ["-o", "audio/output=audioconvert ! audioresample ! equalizer-10bands name=eq ! audioconvert ! audioresample ! alsasink device=${ALSA_DEVICE:-default}"]
     devices:
       - /dev/snd:/dev/snd
     group_add:

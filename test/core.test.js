@@ -4,7 +4,7 @@ import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
 import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions, normalizeFeedShelf } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
-import { localUri, playableUri, MopidyClient } from '../src/mopidy.js';
+import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { createServer } from 'node:http';
 const config = { maxEntries: 4, searchTtl: 1000, suggestTtl: 100, concurrency: 2 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -102,7 +102,12 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     },
     status: async () => ({state:'stopped'})
   };
-  const app = createApp({config,search,mopidy});
+  const eqBands = Array(10).fill(0);
+  const eq = {
+    status: async () => ({ available: true, bands: [...eqBands], min: -12, max: 12, frequencies: [29,59,119,237,474,947,1889,3770,7523,15011] }),
+    setBands: async bands => { eqBands.splice(0, eqBands.length, ...bands); return eq.status(); }
+  };
+  const app = createApp({config,search,mopidy,eq});
   t.after(() => app.close());
   assert.equal((await app.inject('/healthz')).statusCode,200);
   const request = url => app.inject(url);
@@ -143,6 +148,15 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   const logout = await write('POST','/api/v1/youtube/auth/logout');
   assert.equal(logout.statusCode,200);
   assert.equal(logout.json().connected,false);
+  const eqStatus = await request('/api/v1/player/eq');
+  assert.equal(eqStatus.statusCode,200);
+  assert.equal(eqStatus.json().available,true);
+  assert.deepEqual(eqStatus.json().bands,Array(10).fill(0));
+  const eqUpdate = await write('PUT','/api/v1/player/eq',{bands:[1,2,3,4,5,6,7,8,9,10]});
+  assert.equal(eqUpdate.statusCode,200);
+  assert.deepEqual(eqUpdate.json().bands,[1,2,3,4,5,6,7,8,9,10]);
+  assert.equal((await write('PUT','/api/v1/player/eq',{bands:[1,2]})).statusCode,400);
+  assert.equal((await write('PUT','/api/v1/player/eq',{bands:[...Array(9).fill(0),13]})).statusCode,400);
 });
 
 test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => {
@@ -157,4 +171,25 @@ test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => 
   t.after(()=>new Promise(resolve=>server.close(resolve)));
   const client=new MopidyClient('http://127.0.0.1:'+server.address().port);
   assert.equal(await client.rpc('core.get_version'),'core.get_version');
+});
+
+test('Mopidy equalizer HTTP client reads and updates 10 bands', async t => {
+  let stored = Array(10).fill(0);
+  const server = createServer(async (req,res) => {
+    let body=''; for await (const chunk of req) body += chunk;
+    assert.equal(req.url, '/eq');
+    res.setHeader('content-type','application/json');
+    if (req.method === 'PUT') {
+      const data = JSON.parse(body);
+      assert.equal(data.bands.length, 10);
+      stored = data.bands;
+    }
+    res.end(JSON.stringify({ available: true, bands: stored, min: -12, max: 12, frequencies: [29,59,119,237,474,947,1889,3770,7523,15011] }));
+  });
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  t.after(()=>new Promise(resolve=>server.close(resolve)));
+  const eq = new MopidyEqClient('http://127.0.0.1:'+server.address().port);
+  assert.deepEqual((await eq.status()).bands, Array(10).fill(0));
+  const next = [5,4,3,2,1,0,-1,-2,-3,-4];
+  assert.deepEqual((await eq.setBands(next)).bands, next);
 });

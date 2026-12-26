@@ -1,7 +1,7 @@
 import { loadConfig } from './config.js';
 import { YoutubeMetadataProvider } from './youtube.js';
 import { SearchService } from './search-service.js';
-import { MopidyClient } from './mopidy.js';
+import { MopidyClient, MopidyEqClient } from './mopidy.js';
 import { EventHub } from './events.js';
 import { createApp } from './app.js';
 
@@ -9,9 +9,10 @@ const config = loadConfig();
 const provider = new YoutubeMetadataProvider(config);
 const search = new SearchService(provider, config);
 const mopidy = new MopidyClient(config.mopidyUrl);
+const eq = new MopidyEqClient(config.eqUrl);
 const events = new EventHub(config.mopidyUrl);
 const app = createApp({
-  config, search, mopidy, events,
+  config, search, mopidy, eq, events,
   logger: { level: 'info', serializers: { req: req => ({ method: req.method, url: req.url.split('?')[0] }) } }
 });
 try {
