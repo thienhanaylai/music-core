@@ -8,3 +8,15 @@ createRoot(document.getElementById('root')).render(
     <App />
   </React.StrictMode>
 );
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    try {
+      navigator.serviceWorker.register('/sw.js').catch(() => {
+        /* Service worker requires HTTPS/localhost; HTTP LAN still works via browser shortcut */
+      });
+    } catch {
+      /* ignore insecure-context registration errors */
+    }
+  });
+}

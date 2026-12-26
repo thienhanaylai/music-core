@@ -5,6 +5,9 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | Method | Endpoint | Request / query | Response |
 |---|---|---|---|
 | GET | / | — | Web UI React (HTML + assets) |
+| GET | /manifest.webmanifest | — | PWA manifest + shortcuts |
+| GET | /sw.js | — | Service worker (HTTPS/localhost) |
+| GET | /icons/:file | — | PWA icons 192/512/maskable/apple-touch |
 | GET | /healthz | — | {status:"ok"} |
 | GET | /api/v1/ready | — | {mopidy: version} |
 | GET | /api/v1/search | q (2–120 ký tự), limit 1–25 | {items,cache,elapsedMs} |

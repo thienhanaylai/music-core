@@ -7,17 +7,17 @@ const OPTIONS = [
   { key: 'consume', label: 'Tự xoá', icon: IconQueue, title: 'Tự xoá bài đã phát khỏi hàng đợi' }
 ];
 
-export default function QueuePanel({ queue, player, options, onPlay, onRemove, onClear, onToggleOption }) {
+export default function QueuePanel({ queue, player, options, onPlay, onRemove, onClear, onToggleOption, titleId = 'queue-title' }) {
   const currentUri = player?.track?.uri;
   const playing = player?.state === 'playing';
 
   return (
-    <section className="queue-panel" aria-labelledby="queue-title">
+    <section className="queue-panel" aria-labelledby={titleId}>
       <div className="panel-header">
         <div className="panel-title">
           <span className="panel-icon"><IconQueue size={18} /></span>
           <div>
-            <h2 id="queue-title">Hàng đợi</h2>
+            <h2 id={titleId}>Hàng đợi</h2>
             <p>{queue.length > 0 ? `${queue.length} bài trong hàng đợi` : 'Chưa có bài nào'}</p>
           </div>
         </div>

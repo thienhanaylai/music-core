@@ -16,7 +16,8 @@ const ASSET_TYPES = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
-  '.ico': 'image/x-icon'
+  '.ico': 'image/x-icon',
+  '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
 
 const querySchema = {
@@ -65,16 +66,23 @@ export function createApp({ config, search, mopidy, events, logger = false }) {
   for (const route of ['/', '/index.html']) {
     app.get(route, (request, reply) => sendFile(reply, 'index.html', 'text/html; charset=utf-8'));
   }
-  app.get('/favicon.svg', (request, reply) =>
-    sendFile(reply, 'favicon.svg', 'image/svg+xml'));
-  app.get('/assets/:file', (request, reply) => {
+  for (const [route, [filename, contentType]] of Object.entries({
+    '/favicon.svg': ['favicon.svg', 'image/svg+xml'],
+    '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8'],
+    '/sw.js': ['sw.js', 'application/javascript; charset=utf-8']
+  })) {
+    app.get(route, (request, reply) => sendFile(reply, filename, contentType));
+  }
+  const sendNamedAsset = (directory) => (request, reply) => {
     const file = request.params.file;
     if (typeof file !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(file)) {
       throw new AppError(404, 'NOT_FOUND', 'Resource not found');
     }
     const type = ASSET_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
-    return sendFile(reply, `assets/${file}`, type);
-  });
+    return sendFile(reply, `${directory}/${file}`, type);
+  };
+  app.get('/assets/:file', sendNamedAsset('assets'));
+  app.get('/icons/:file', sendNamedAsset('icons'));
 
   if (events) {
     app.get('/api/v1/events', (request, reply) => events.attach(request, reply));

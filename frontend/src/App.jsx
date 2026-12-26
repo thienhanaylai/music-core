@@ -4,14 +4,28 @@ import SearchPage from './components/SearchPage.jsx';
 import LocalLibrary from './components/LocalLibrary.jsx';
 import QueuePanel from './components/QueuePanel.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
+import InstallHelp from './components/InstallHelp.jsx';
 import {
-  IconLogo, IconYoutube, IconDisc, IconHeadphones, IconCheck, IconClose
+  IconLogo, IconYoutube, IconDisc, IconQueue, IconHeadphones, IconCheck, IconClose, IconDownload
 } from './icons.jsx';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+function getInitialView() {
+  const requested = new URLSearchParams(window.location.search).get('view');
+  if (requested === 'local' || requested === 'search') return requested;
+  if (requested === 'queue' && window.innerWidth <= 860) return 'queue';
+  return 'search';
+}
+
 export default function App() {
-  const [view, setView] = useState('search');
+  const [view, setView] = useState(getInitialView);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [isStandalone, setIsStandalone] = useState(() =>
+    (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+    window.navigator.standalone === true
+  );
   const [player, setPlayer] = useState({ state: 'stopped', track: null, positionMs: 0, volume: null });
   const [queue, setQueue] = useState([]);
   const [options, setOptions] = useState({ repeat: false, random: false, consume: false });
@@ -31,6 +45,44 @@ export default function App() {
     clearTimeout(toastTimer.current);
     clearTimeout(volumeTimer.current);
   }, []);
+
+  useEffect(() => {
+    const onBeforeInstall = event => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    const onInstalled = () => {
+      setInstallPrompt(null);
+      setIsStandalone(true);
+      notify('Đã cài Music Core làm ứng dụng!', 'success');
+    };
+    const media = window.matchMedia ? window.matchMedia('(display-mode: standalone)') : null;
+    const onDisplayMode = event => setIsStandalone(Boolean(event.matches));
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onInstalled);
+    if (media?.addEventListener) media.addEventListener('change', onDisplayMode);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onInstalled);
+      if (media?.removeEventListener) media.removeEventListener('change', onDisplayMode);
+    };
+  }, [notify]);
+
+  const handleInstallClick = useCallback(async () => {
+    if (!installPrompt) {
+      setShowInstallHelp(true);
+      return;
+    }
+    try {
+      installPrompt.prompt();
+      const choice = await installPrompt.userChoice;
+      if (choice?.outcome === 'accepted') notify('Ứng dụng đang được cài đặt…', 'success');
+    } catch {
+      setShowInstallHelp(true);
+    } finally {
+      setInstallPrompt(null);
+    }
+  }, [installPrompt, notify]);
 
   const refreshPlayer = useCallback(async () => {
     try {
@@ -248,6 +300,18 @@ export default function App() {
             <i className="status-dot" />
             Mopidy {mopidy.status === 'online' ? (mopidy.version ? mopidy.version.replace(/^Mopidy\s*/i, '') : 'online') : (mopidy.status === 'checking' ? 'đang kiểm tra…' : 'offline')}
           </span>
+          {!isStandalone && (
+            <button
+              type="button"
+              className="btn btn-ghost install-button"
+              onClick={handleInstallClick}
+              title="Cài Music Core thành ứng dụng"
+              aria-label="Cài Music Core thành ứng dụng"
+            >
+              <IconDownload size={17} />
+              <span className="install-label">Cài ứng dụng</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -278,6 +342,21 @@ export default function App() {
                 <small>Phát qua loa server</small>
               </span>
             </button>
+            <button
+              type="button"
+              className={`nav-item nav-item--queue ${view === 'queue' ? 'nav-item--active' : ''}`}
+              onClick={() => setView('queue')}
+              aria-current={view === 'queue' ? 'page' : undefined}
+            >
+              <span className="nav-icon"><IconQueue size={20} /></span>
+              <span className="nav-copy">
+                <strong className="nav-title-row">
+                  Hàng đợi
+                  {queue.length > 0 && <span className="nav-badge">{queue.length}</span>}
+                </strong>
+                <small>Xem &amp; điều khiển</small>
+              </span>
+            </button>
           </nav>
 
           <div className="sidebar-card">
@@ -297,9 +376,22 @@ export default function App() {
         </aside>
 
         <main className="main-content">
-          {view === 'search'
-            ? <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />
-            : <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
+          {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
+          {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
+          {view === 'queue' && (
+            <div className="mobile-queue-view">
+              <QueuePanel
+                queue={queue}
+                player={player}
+                options={options}
+                onPlay={handleQueuePlay}
+                onRemove={handleRemove}
+                onClear={handleClear}
+                onToggleOption={handleToggleOption}
+                titleId="queue-title-mobile"
+              />
+            </div>
+          )}
         </main>
 
         <aside className="queue-column">
@@ -324,6 +416,14 @@ export default function App() {
         onSeek={handleSeek}
         onVolume={handleVolume}
       />
+
+      {showInstallHelp && (
+        <InstallHelp
+          onClose={() => setShowInstallHelp(false)}
+          canInstall={Boolean(installPrompt)}
+          onInstall={handleInstallClick}
+        />
+      )}
 
       {toast && (
         <div className={`toast toast--${toast.tone}`} role="status" key={toast.id}>

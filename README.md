@@ -95,6 +95,17 @@ Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP
 
 Lưu ý bảo mật: vì không có token, chỉ bind LAN/localhost và không public trực tiếp ra Internet. Nếu cần truy cập từ xa, dùng VPN hoặc reverse proxy có xác thực + HTTPS.
 
+### Web app (PWA) & lối tắt trên điện thoại
+
+- Web UI có `manifest.webmanifest`, bộ icon 192/512 + maskable, `apple-touch-icon`, thẻ meta iOS/Android và service worker để cài như ứng dụng.
+- Trên giao diện có nút **Cài ứng dụng**:
+  - **iPhone/iPad Safari**: Chia sẻ → Thêm vào Màn hình chính → Thêm.
+  - **Android Chrome**: menu ⋮ → Thêm vào màn hình chính / Cài đặt ứng dụng.
+  - **Chrome/Edge desktop**: biểu tượng cài đặt trên thanh địa chỉ hoặc menu → Cài đặt.
+- Sau khi thêm, nhấn giữ icon **Music Core** trên màn hình chính để mở **lối tắt**: Khám phá YouTube Music (`/?view=search`), Thư viện local (`/?view=local`), Hàng đợi (`/?view=queue`).
+- Giao diện mobile được tối ưu riêng: thanh điều hướng 3 tab gọn, hàng đợi thành tab riêng, player 3 hàng nhỏ gọn sát đáy màn hình, nút chạm ≥40px, hỗ trợ tai thỏ (safe-area).
+- Lưu ý: service worker/PWA standalone đầy đủ cần **HTTPS hoặc localhost**; khi mở qua HTTP LAN, trình duyệt vẫn tạo được lối tắt màn hình chính (iOS hỗ trợ tốt; Android có thể chỉ mở dạng tab). Muốn cài PWA chuẩn trên Android, đặt sau HTTPS (reverse proxy/Cloudflare Tunnel/VPN).
+
 ### Phát triển frontend (tuỳ chọn)
 
 ```bash

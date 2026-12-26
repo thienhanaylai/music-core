@@ -49,59 +49,58 @@ export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev,
         <span className={`state-pill state-pill--${state}`}>{stateLabel}</span>
       </div>
 
-      <div className="player-center">
-        <div className="player-controls">
-          <button type="button" className="control-button" onClick={onPrev} aria-label="Bài trước" title="Bài trước">
-            <IconPrev size={18} />
-          </button>
-          <button
-            type="button"
-            className="control-button control-button--play"
-            onClick={onPlayPause}
-            aria-label={state === 'playing' ? 'Tạm dừng' : 'Phát'}
-            title={state === 'playing' ? 'Tạm dừng' : 'Phát'}
-          >
-            {state === 'playing' ? <IconPause size={20} /> : <IconPlay size={20} />}
-          </button>
-          <button type="button" className="control-button" onClick={onStop} aria-label="Dừng" title="Dừng" disabled={state === 'stopped'}>
-            <IconStop size={17} />
-          </button>
-          <button type="button" className="control-button" onClick={onNext} aria-label="Bài tiếp theo" title="Bài tiếp theo">
-            <IconNext size={18} />
-          </button>
-        </div>
-        <div className="player-progress">
-          <span className="time-label">{formatClock(seekValue / 1000)}</span>
-          <input
-            type="range"
-            className="range range--progress"
-            min="0"
-            max={durationMs || 0}
-            step="1000"
-            value={disabledSeek ? 0 : seekValue}
-            disabled={disabledSeek}
-            aria-label="Tiến độ bài hát"
-            style={{ '--pct': `${progressPct}%` }}
-            onPointerDown={() => setSeeking(true)}
-            onPointerUp={commitSeek}
-            onTouchStart={() => setSeeking(true)}
-            onTouchEnd={commitSeek}
-            onKeyUp={commitSeek}
-            onBlur={() => { if (seeking) commitSeek(); }}
-            onChange={event => {
-              setSeeking(true);
-              setSeekValue(Number(event.target.value));
-            }}
-          />
-          <span className="time-label time-label--right">{formatMs(durationMs)}</span>
-        </div>
+      <div className="player-controls">
+        <button type="button" className="control-button" onClick={onPrev} aria-label="Bài trước" title="Bài trước">
+          <IconPrev size={18} />
+        </button>
+        <button
+          type="button"
+          className="control-button control-button--play"
+          onClick={onPlayPause}
+          aria-label={state === 'playing' ? 'Tạm dừng' : 'Phát'}
+          title={state === 'playing' ? 'Tạm dừng' : 'Phát'}
+        >
+          {state === 'playing' ? <IconPause size={20} /> : <IconPlay size={20} />}
+        </button>
+        <button type="button" className="control-button" onClick={onStop} aria-label="Dừng" title="Dừng" disabled={state === 'stopped'}>
+          <IconStop size={17} />
+        </button>
+        <button type="button" className="control-button" onClick={onNext} aria-label="Bài tiếp theo" title="Bài tiếp theo">
+          <IconNext size={18} />
+        </button>
+      </div>
+
+      <div className="player-progress">
+        <span className="time-label">{formatClock(seekValue / 1000)}</span>
+        <input
+          type="range"
+          className="range range--progress"
+          min="0"
+          max={durationMs || 0}
+          step="1000"
+          value={disabledSeek ? 0 : seekValue}
+          disabled={disabledSeek}
+          aria-label="Tiến độ bài hát"
+          style={{ '--pct': `${progressPct}%` }}
+          onPointerDown={() => setSeeking(true)}
+          onPointerUp={commitSeek}
+          onTouchStart={() => setSeeking(true)}
+          onTouchEnd={commitSeek}
+          onKeyUp={commitSeek}
+          onBlur={() => { if (seeking) commitSeek(); }}
+          onChange={event => {
+            setSeeking(true);
+            setSeekValue(Number(event.target.value));
+          }}
+        />
+        <span className="time-label time-label--right">{formatMs(durationMs)}</span>
       </div>
 
       <div className="player-volume">
         <button
           type="button"
           className="icon-button volume-icon"
-          onClick={() => onVolume(volume > 0 ? 0 : 60)}
+          onClick={() => onVolume(volume > 0 ? 0 : 80)}
           aria-label={volume > 0 ? 'Tắt tiếng' : 'Bật tiếng'}
           title={volume > 0 ? 'Tắt tiếng' : 'Bật tiếng'}
         >

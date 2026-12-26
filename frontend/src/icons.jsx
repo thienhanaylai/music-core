@@ -93,3 +93,12 @@ export const IconCheck = (props) => (
 export const IconHeadphones = (props) => (
   <Svg {...props}><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="2" y="13" width="5" height="7" rx="2" /><rect x="17" y="13" width="5" height="7" rx="2" /></Svg>
 );
+export const IconDownload = (props) => (
+  <Svg {...props}><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></Svg>
+);
+export const IconShare = (props) => (
+  <Svg {...props}><path d="M12 16V4" /><path d="m7 9 5-5 5 5" /><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" /></Svg>
+);
+export const IconMore = (props) => (
+  <Svg {...props}><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none" /></Svg>
+);

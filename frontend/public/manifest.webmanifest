@@ -1,0 +1,59 @@
+{
+  "id": "/",
+  "name": "Music Core - Nhạc YouTube & Thư viện local",
+  "short_name": "Music Core",
+  "description": "Tìm nhạc YouTube Music và phát trực tiếp qua loa server, quản lý hàng đợi và thư viện local.",
+  "lang": "vi",
+  "dir": "ltr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#080d13",
+  "theme_color": "#0b1118",
+  "categories": ["music", "entertainment"],
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Khám phá YouTube Music",
+      "short_name": "Khám phá",
+      "description": "Tìm nhạc YouTube Music và phát qua loa server",
+      "url": "/?view=search",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Thư viện local",
+      "short_name": "Thư viện",
+      "description": "Tìm và phát nhạc trong thư viện local",
+      "url": "/?view=local",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Hàng đợi",
+      "short_name": "Hàng đợi",
+      "description": "Xem hàng đợi và điều khiển trình phát",
+      "url": "/?view=queue",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
+}
