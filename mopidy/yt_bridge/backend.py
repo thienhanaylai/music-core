@@ -1,5 +1,7 @@
 import logging
 import re
+import threading
+import time
 from urllib.parse import unquote
 
 import pykka
@@ -24,6 +26,9 @@ _YTDL_OPTS = {
     "cachedir": False,
     "nocheckcertificate": False,
 }
+_URL_TTL_SECONDS = 1800
+_url_lock = threading.Lock()
+_url_cache = {}  # video_id -> (audio_url, expires_monotonic)
 
 
 def _parse_uri(uri):
@@ -42,15 +47,33 @@ def _parse_uri(uri):
 
 
 def _extract_audio_url(video_id):
-    url = f"https://www.youtube.com/watch?v={video_id}"
-    with yt_dlp.YoutubeDL(_YTDL_OPTS) as ydl:
-        info = ydl.extract_info(url, download=False)
-    if info.get("entries"):
-        entries = [entry for entry in info["entries"] if entry]
-        if not entries:
-            return None
-        info = entries[0]
-    return info.get("url")
+    now = time.monotonic()
+    cached = _url_cache.get(video_id)
+    if cached and cached[1] > now:
+        return cached[0]
+    with _url_lock:
+        cached = _url_cache.get(video_id)
+        if cached and cached[1] > time.monotonic():
+            return cached[0]
+        url = f"https://www.youtube.com/watch?v={video_id}"
+        with yt_dlp.YoutubeDL(_YTDL_OPTS) as ydl:
+            info = ydl.extract_info(url, download=False)
+        if info.get("entries"):
+            entries = [entry for entry in info["entries"] if entry]
+            if not entries:
+                return None
+            info = entries[0]
+        audio_url = info.get("url")
+        if audio_url:
+            _url_cache[video_id] = (audio_url, time.monotonic() + _URL_TTL_SECONDS)
+        return audio_url
+
+
+def _prefetch_audio_url(video_id):
+    try:
+        _extract_audio_url(video_id)
+    except Exception as exc:
+        logger.debug("YouTube audio prefetch failed for %s: %s", video_id, exc)
 
 
 class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
@@ -66,6 +89,9 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
         video_id, title = _parse_uri(uri)
         if not video_id:
             return []
+        cached = _url_cache.get(video_id)
+        if not cached or cached[1] <= time.monotonic():
+            threading.Thread(target=_prefetch_audio_url, args=(video_id,), daemon=True).start()
         return [Track(uri=uri, name=title or f"YouTube video {video_id}")]
 
     def get_images(self, uris):

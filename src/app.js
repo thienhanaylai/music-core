@@ -33,7 +33,7 @@ const bodySchema = (properties, required = Object.keys(properties)) => ({
 });
 
 export function createApp({ config, search, mopidy, events, logger = false }) {
-  const app = Fastify({ logger, bodyLimit: 16384, requestTimeout: 10000, connectionTimeout: 15000 });
+  const app = Fastify({ logger, bodyLimit: 16384, requestTimeout: 30000, connectionTimeout: 15000 });
 
   app.addHook('onRequest', async (request, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');

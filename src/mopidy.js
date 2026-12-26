@@ -23,7 +23,7 @@ export function playableUri(uri) {
 }
 
 export class MopidyClient {
-  constructor(url, timeout = 3000) {
+  constructor(url, timeout = 20000) {
     this.url = new URL(url);
     this.timeout = timeout;
     this.id = 0;
