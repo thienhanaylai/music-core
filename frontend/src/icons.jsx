@@ -50,6 +50,12 @@ export const IconEqualizer = (props) => (
     <rect x="17" y="12" width="4" height="6" rx="1.2" />
   </Svg>
 );
+export const IconSoundCloud = (props) => (
+  <Svg {...props}>
+    <path d="M4 15.5a3.5 3.5 0 0 1 1.2-6.8 5.5 5.5 0 0 1 10.6-1.2A3.8 3.8 0 0 1 19 15.5" />
+    <path d="M8 16v-4M11 16V9M14 16v-5M17 16v-3" />
+  </Svg>
+);
 export const IconHistory = (props) => (
   <Svg {...props}>
     <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />

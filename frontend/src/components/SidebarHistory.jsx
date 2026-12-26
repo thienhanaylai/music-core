@@ -62,7 +62,7 @@ export default function SidebarHistory({
                 <PlayedThumb item={item} />
                 <span className="sidebar-history-copy">
                   <strong>{item.title}</strong>
-                  <small>{item.artists?.length ? item.artists.join(', ') : (item.source === 'local' ? 'Thư viện local' : 'YouTube')}</small>
+                  <small>{item.artists?.length ? item.artists.join(', ') : (item.source === 'local' ? 'Thư viện local' : (item.source === 'soundcloud' ? 'SoundCloud' : 'YouTube'))}</small>
                 </span>
               </button>
             ))}
@@ -94,12 +94,13 @@ export default function SidebarHistory({
                 type="button"
                 key={item.query.toLocaleLowerCase('vi')}
                 className="sidebar-history-item sidebar-history-item--search"
-                onClick={() => onSearch(item.query)}
-                title={`Tìm lại “${item.query}”`}
+                onClick={() => onSearch(item.query, item.source || 'youtube')}
+                title={`Tìm lại “${item.query}”${item.source === 'soundcloud' ? ' trên SoundCloud' : ''}`}
               >
                 <span className="sidebar-history-thumb sidebar-history-thumb--icon"><IconSearch size={14} /></span>
                 <span className="sidebar-history-copy">
                   <strong>{item.query}</strong>
+                  <small>{item.source === 'soundcloud' ? 'SoundCloud' : 'YouTube'}</small>
                 </span>
               </button>
             ))}

@@ -1,3 +1,4 @@
+import base64
 import logging
 import re
 import threading
@@ -15,6 +16,8 @@ logger = logging.getLogger(__name__)
 _URI_RE = re.compile(
     r"^youtube:video(?::(?P<simple>[A-Za-z0-9_-]{11})|/(?P<title>.+)\.(?P<titled>[A-Za-z0-9_-]{11}))$"
 )
+# Supports soundcloud:track:<base64url(permalink_url)>
+_SC_URI_RE = re.compile(r"^soundcloud:track:(?P<token>[A-Za-z0-9_-]{16,2048})$")
 _YTDL_OPTS = {
     "quiet": True,
     "no_warnings": True,
@@ -26,9 +29,13 @@ _YTDL_OPTS = {
     "cachedir": False,
     "nocheckcertificate": False,
 }
+_SC_YTDL_OPTS = {
+    **_YTDL_OPTS,
+    "format": "bestaudio[protocol^=http]/bestaudio/best",
+}
 _INFO_TTL_SECONDS = 1800
 _info_lock = threading.Lock()
-_info_cache = {}  # video_id -> (info dict, expires_monotonic)
+_info_cache = {}  # cache key -> (info dict, expires_monotonic)
 
 
 def _parse_uri(uri):
@@ -46,18 +53,32 @@ def _parse_uri(uri):
     return video_id, title
 
 
-def _extract_audio_info(video_id):
+def _decode_soundcloud_uri(uri):
+    match = _SC_URI_RE.match(uri or "")
+    if not match:
+        return None
+    token = match.group("token")
+    try:
+        padded = token + "=" * (-len(token) % 4)
+        url = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+    except Exception:
+        return None
+    if not url.startswith("https://soundcloud.com/") or len(url) > 2048:
+        return None
+    return url
+
+
+def _extract_media_info(cache_key, source_url, ytdl_opts):
     now = time.monotonic()
-    cached = _info_cache.get(video_id)
+    cached = _info_cache.get(cache_key)
     if cached and cached[1] > now:
         return cached[0]
     with _info_lock:
-        cached = _info_cache.get(video_id)
+        cached = _info_cache.get(cache_key)
         if cached and cached[1] > time.monotonic():
             return cached[0]
-        url = f"https://www.youtube.com/watch?v={video_id}"
-        with yt_dlp.YoutubeDL(_YTDL_OPTS) as ydl:
-            info = ydl.extract_info(url, download=False)
+        with yt_dlp.YoutubeDL(ytdl_opts) as ydl:
+            info = ydl.extract_info(source_url, download=False)
         if info.get("entries"):
             entries = [entry for entry in info["entries"] if entry]
             if not entries:
@@ -65,15 +86,36 @@ def _extract_audio_info(video_id):
             info = entries[0]
         audio_url = info.get("url")
         if not audio_url:
+            formats = [
+                fmt for fmt in (info.get("formats") or [])
+                if fmt.get("url") and fmt.get("vcodec") in (None, "none")
+            ]
+            if formats:
+                audio_url = formats[-1].get("url")
+        if not audio_url:
             return None
         result = {
             "url": audio_url,
             "title": info.get("title"),
-            "uploader": info.get("uploader") or info.get("channel"),
+            "uploader": info.get("uploader") or info.get("channel") or info.get("creator"),
             "duration": info.get("duration"),
+            "thumbnail": info.get("thumbnail"),
         }
-        _info_cache[video_id] = (result, time.monotonic() + _INFO_TTL_SECONDS)
+        _info_cache[cache_key] = (result, time.monotonic() + _INFO_TTL_SECONDS)
         return result
+
+
+def _extract_audio_info(video_id):
+    return _extract_media_info(
+        f"yt:{video_id}", f"https://www.youtube.com/watch?v={video_id}", _YTDL_OPTS
+    )
+
+
+def _extract_soundcloud_info(uri):
+    url = _decode_soundcloud_uri(uri)
+    if not url:
+        return None
+    return _extract_media_info(f"sc:{url}", url, _SC_YTDL_OPTS)
 
 
 class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
@@ -86,6 +128,22 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
         return SearchResult(uri="youtube:search", tracks=[])
 
     def lookup(self, uri):
+        if (uri or "").startswith("soundcloud:track:"):
+            info = None
+            try:
+                info = _extract_soundcloud_info(uri)
+            except Exception as exc:
+                logger.error("SoundCloud metadata resolve failed for %s: %s", uri[:80], exc)
+            artists = []
+            length = None
+            if info:
+                if info.get("uploader"):
+                    artists = [Artist(name=str(info["uploader"]))]
+                duration = info.get("duration")
+                if isinstance(duration, (int, float)) and duration > 0:
+                    length = int(duration * 1000)
+            name = (info.get("title") if info else None) or "SoundCloud track"
+            return [Track(uri=uri, name=name, artists=artists, length=length)]
         video_id, uri_title = _parse_uri(uri)
         if not video_id:
             return []
@@ -108,6 +166,15 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
     def get_images(self, uris):
         images = {}
         for uri in uris:
+            if (uri or "").startswith("soundcloud:track:"):
+                try:
+                    info = _extract_soundcloud_info(uri)
+                except Exception:
+                    info = None
+                thumbnail = (info or {}).get("thumbnail")
+                if isinstance(thumbnail, str) and thumbnail.startswith("https://"):
+                    images[uri] = [Image(uri=thumbnail)]
+                continue
             video_id, _ = _parse_uri(uri)
             if video_id:
                 images[uri] = [
@@ -124,6 +191,16 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
 
 class YouTubeBridgePlaybackProvider(backend.PlaybackProvider):
     def translate_uri(self, uri):
+        if (uri or "").startswith("soundcloud:track:"):
+            try:
+                info = _extract_soundcloud_info(uri)
+            except Exception as exc:
+                logger.error("SoundCloud audio resolve failed for %s: %s", uri[:80], exc)
+                return None
+            audio_url = info.get("url") if info else None
+            if not audio_url:
+                logger.error("SoundCloud audio resolve returned no URL for %s", uri[:80])
+            return audio_url
         video_id, _ = _parse_uri(uri)
         if not video_id:
             return None

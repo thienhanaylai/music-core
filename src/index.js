@@ -5,10 +5,16 @@ import { MopidyClient, MopidyEqClient } from './mopidy.js';
 import { EventHub } from './events.js';
 import { createApp } from './app.js';
 import { HistoryStore } from './history.js';
+import { SoundCloudProvider } from './soundcloud.js';
 
 const config = loadConfig();
 const provider = new YoutubeMetadataProvider(config);
 const search = new SearchService(provider, config);
+const soundcloudProvider = new SoundCloudProvider(config);
+const soundcloudSearch = new SearchService(soundcloudProvider, config, {
+  upstreamCode: 'SOUNDCLOUD_UNAVAILABLE',
+  upstreamMessage: 'SoundCloud search is unavailable'
+});
 const mopidy = new MopidyClient(config.mopidyUrl);
 const eq = new MopidyEqClient(config.eqUrl);
 const history = new HistoryStore(config.historyFile);
@@ -21,7 +27,7 @@ const events = new EventHub(config.mopidyUrl, 8, data => {
     .catch(error => console.warn('[history] could not save played track:', error?.message || error));
 });
 const app = createApp({
-  config, search, mopidy, eq, events, history,
+  config, search, soundcloudSearch, mopidy, eq, events, history,
   logger: { level: 'info', serializers: { req: req => ({ method: req.method, url: req.url.split('?')[0] }) } }
 });
 try {

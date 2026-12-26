@@ -23,7 +23,7 @@ function getInitialView() {
 
 export default function App() {
   const [view, setView] = useState(getInitialView);
-  const [searchRequest, setSearchRequest] = useState({ term: '', id: 0 });
+  const [searchRequest, setSearchRequest] = useState({ term: '', source: 'youtube', id: 0 });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [isStandalone, setIsStandalone] = useState(() =>
@@ -72,8 +72,8 @@ export default function App() {
     };
   }, [notify]);
 
-  const handleHeaderSearch = useCallback(term => {
-    setSearchRequest(prev => ({ term, id: prev.id + 1 }));
+  const handleHeaderSearch = useCallback((term, source = 'youtube') => {
+    setSearchRequest(prev => ({ term, source: source === 'soundcloud' ? 'soundcloud' : 'youtube', id: prev.id + 1 }));
     setView('search');
   }, []);
 
@@ -431,6 +431,18 @@ export default function App() {
             </button>
           </nav>
 
+          <div className="sidebar-queue">
+            <QueuePanel
+              queue={queue}
+              player={player}
+              options={options}
+              onPlay={handleQueuePlay}
+              onRemove={handleRemove}
+              onClear={handleClear}
+              onToggleOption={handleToggleOption}
+            />
+          </div>
+
           <SidebarHistory
             history={history}
             onPlayPlayed={handlePlayHistoryItem}
@@ -459,18 +471,6 @@ export default function App() {
             </div>
           )}
         </main>
-
-        <aside className="queue-column">
-          <QueuePanel
-            queue={queue}
-            player={player}
-            options={options}
-            onPlay={handleQueuePlay}
-            onRemove={handleRemove}
-            onClear={handleClear}
-            onToggleOption={handleToggleOption}
-          />
-        </aside>
       </div>
 
       <PlayerBar

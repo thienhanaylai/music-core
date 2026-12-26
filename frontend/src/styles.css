@@ -449,10 +449,10 @@ code {
 
 .app-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr) 340px;
-  gap: 20px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 22px;
   align-items: start;
-  max-width: 1680px;
+  max-width: 1760px;
   margin: 0 auto;
   padding: 22px 28px 0;
 }
@@ -465,6 +465,42 @@ code {
   flex-direction: column;
   gap: 14px;
   min-width: 0;
+  max-height: calc(100vh - 190px);
+  padding-right: 3px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.sidebar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.sidebar-queue {
+  min-width: 0;
+}
+
+.sidebar-queue .queue-panel {
+  max-height: 360px;
+  padding: 13px;
+  border-radius: 16px;
+}
+
+.sidebar-queue .queue-empty {
+  padding: 18px 10px;
+}
+
+.sidebar-queue .queue-empty h3 {
+  font-size: 0.86rem;
+}
+
+.sidebar-queue .queue-empty p {
+  font-size: 0.73rem;
 }
 
 .nav-tabs {
@@ -963,6 +999,51 @@ code {
 .source-pill--local {
   color: var(--accent);
   background: rgba(47, 243, 181, 0.13);
+}
+
+.source-pill--soundcloud {
+  color: #ffba85;
+  background: rgba(255, 119, 48, 0.16);
+}
+
+.source-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 13px;
+  padding: 4px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+
+.source-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 15px;
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.source-tab:hover {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.source-tab.is-active {
+  color: var(--accent-ink);
+  background: linear-gradient(135deg, var(--accent), #58e3ff);
+}
+
+.source-tab.is-active svg {
+  color: var(--accent-ink);
 }
 
 .result-actions {
@@ -1660,8 +1741,8 @@ code {
 /* ===== Responsive ===== */
 @media (max-width: 1360px) {
   .app-layout {
-    grid-template-columns: 200px minmax(0, 1fr) 310px;
-    gap: 16px;
+    grid-template-columns: 264px minmax(0, 1fr);
+    gap: 18px;
     padding: 18px 18px 0;
   }
   .player-bar {
@@ -1673,17 +1754,24 @@ code {
 
 @media (max-width: 1120px) {
   .app-layout {
-    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .sidebar {
-    grid-column: 1 / -1;
+    grid-column: 1;
     position: static;
     flex-direction: row;
-    align-items: center;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    max-height: none;
+    padding-right: 0;
+    overflow: visible;
   }
   .nav-tabs {
-    flex: 1;
+    flex: 1 1 100%;
     flex-direction: row;
+  }
+  .sidebar-queue {
+    flex: 1 1 360px;
   }
   .nav-item {
     justify-content: center;
@@ -3766,7 +3854,17 @@ code {
 }
 
 @media (max-width: 860px) {
+  .sidebar-queue,
   .sidebar-history {
     display: none;
+  }
+
+  .source-tabs {
+    width: 100%;
+  }
+
+  .source-tab {
+    flex: 1;
+    justify-content: center;
   }
 }

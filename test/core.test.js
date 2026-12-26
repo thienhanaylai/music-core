@@ -6,6 +6,7 @@ import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinua
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { HistoryStore } from '../src/history.js';
+import { normalizeSoundCloudTrack, soundCloudUri } from '../src/soundcloud.js';
 import { createServer } from 'node:http';
 import { unlinkSync } from 'node:fs';
 import os from 'node:os';
@@ -196,14 +197,36 @@ test('HTML search fallback extracts video results from ytInitialData', () => {
   assert.deepEqual(normalizeHtmlSearchResults('<html>blocked</html>', 10), []);
 });
 
-test('playable URI accepts local tracks and YouTube video URIs only', () => {
+test('playable URI accepts local, YouTube and SoundCloud URIs only', () => {
   assert.equal(playableUri(sampleUri), sampleUri);
   assert.equal(playableUri('youtube:video:abcdefghijk'), 'youtube:video:abcdefghijk');
   const titled = 'youtube:video/' + encodeURIComponent('Bài hát thử') + '.abcdefghijk';
   assert.equal(playableUri(titled), titled);
-  for (const invalid of ['https://www.youtube.com/watch?v=abcdefghijk','youtube:playlist:abcdefghijk','youtube:video:short','youtube:video/abc.123']) {
+  const soundcloud = soundCloudUri('https://soundcloud.com/artist/track-name');
+  assert.equal(soundcloud.startsWith('soundcloud:track:'), true);
+  assert.equal(playableUri(soundcloud), soundcloud);
+  for (const invalid of ['https://www.youtube.com/watch?v=abcdefghijk','youtube:playlist:abcdefghijk','youtube:video:short','youtube:video/abc.123','soundcloud:track:short','soundcloud:track:https://evil.test/x']) {
     assert.throws(() => playableUri(invalid));
   }
+});
+
+test('SoundCloud track normalization builds playable URI and skips non-streamable tracks', () => {
+  const uri = soundCloudUri('https://soundcloud.com/artist/track-name');
+  const item = normalizeSoundCloudTrack({
+    id: 12345, title: 'SoundCloud sample', duration: 185500, streamable: true,
+    permalink_url: 'https://soundcloud.com/artist/track-name',
+    artwork_url: 'https://i1.sndcdn.com/artworks-abc-large.jpg',
+    user: { username: 'Artist SC' }
+  });
+  assert.equal(item.source, 'soundcloud');
+  assert.equal(item.playback, 'soundcloud');
+  assert.equal(item.uri, uri);
+  assert.equal(item.id, '12345');
+  assert.deepEqual(item.artists, ['Artist SC']);
+  assert.equal(item.durationSeconds, 186);
+  assert.equal(item.thumbnail, 'https://i1.sndcdn.com/artworks-abc-t500x500.jpg');
+  assert.equal(normalizeSoundCloudTrack({ id: 1, title: 'Blocked', permalink_url: 'https://soundcloud.com/a/b', streamable: false }), null);
+  assert.equal(normalizeSoundCloudTrack({ id: 2, title: 'Bad URL', permalink_url: 'https://evil.test/a', streamable: true }), null);
 });
 
 test('HTTP integration: search, suggest, queue, controls, options and validation without auth', async t => {
@@ -232,7 +255,13 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     setBands: async bands => { eqBands.splice(0, eqBands.length, ...bands); return eq.status(); }
   };
   const history = new HistoryStore('');
-  const app = createApp({config,search,mopidy,eq,history});
+  const soundcloudSearch = {
+    requestPage: async (q, limit, cursor) => ({
+      items: [{ source: 'soundcloud', id: '98765', uri: soundCloudUri('https://soundcloud.com/artist/sc-track'), title: 'SC song', artists: ['SC Artist'], album: null, durationSeconds: 180, thumbnail: null, url: 'https://soundcloud.com/artist/sc-track', playback: 'soundcloud' }],
+      nextCursor: null, hasMore: false, cache: 'MISS'
+    })
+  };
+  const app = createApp({config,search,soundcloudSearch,mopidy,eq,history});
   t.after(() => app.close());
   assert.equal((await app.inject('/healthz')).statusCode,200);
   const request = url => app.inject(url);
@@ -296,6 +325,11 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.equal(played.json().played[0].thumbnail,'https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
   assert.equal((await write('DELETE','/api/v1/history/played')).json().played.length,0);
   assert.equal((await write('DELETE','/api/v1/history/search')).json().searches.length,0);
+  const scSearch = await request('/api/v1/search?q=soundcloud&source=soundcloud');
+  assert.equal(scSearch.statusCode,200);
+  assert.equal(scSearch.json().source,'soundcloud');
+  assert.equal(scSearch.json().items[0].playback,'soundcloud');
+  assert.ok(history.snapshot().searches.some(item => item.query === 'soundcloud' && item.source === 'soundcloud'));
 });
 
 test('Mopidy actual HTTP adapter passes RPC format to a local mock', async t => {
@@ -322,17 +356,21 @@ test('history store persists searches and played tracks with dedupe', async t =>
   assert.equal(store.snapshot().searches[0].query, 'lofi chill');
   await store.addPlayed({ uri: 'local:track:music%20sample.wav', name: 'Local sample', artists: [{ name: 'Artist A' }], length: 125000 });
   await store.addPlayed({ uri: 'youtube:video:abcdefghijk', name: 'YT sample', artists: [{ name: 'Artist B' }], durationSeconds: 200 });
+  await store.addPlayed({ uri: soundCloudUri('https://soundcloud.com/artist/sc-track'), name: 'SC sample', artists: [{ name: 'Artist SC' }], durationSeconds: 180 });
   let snap = store.snapshot();
-  assert.equal(snap.played.length, 2);
-  assert.equal(snap.played[0].source, 'youtube');
-  assert.equal(snap.played[0].thumbnail, 'https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
-  assert.equal(snap.played[1].source, 'local');
-  assert.equal(snap.played[1].durationSeconds, 125);
+  assert.equal(snap.played.length, 3);
+  assert.equal(snap.played[0].source, 'soundcloud');
+  assert.equal(snap.played[0].url, 'https://soundcloud.com/artist/sc-track');
+  assert.equal(snap.played[0].id, 'https://soundcloud.com/artist/sc-track');
+  assert.equal(snap.played[1].source, 'youtube');
+  assert.equal(snap.played[1].thumbnail, 'https://i.ytimg.com/vi/abcdefghijk/mqdefault.jpg');
+  assert.equal(snap.played[2].source, 'local');
+  assert.equal(snap.played[2].durationSeconds, 125);
   const loaded = new HistoryStore(file);
   snap = loaded.snapshot();
   assert.equal(snap.searches[0].query, 'lofi chill');
-  assert.equal(snap.played.length, 2);
-  assert.deepEqual(snap.played[0].artists, ['Artist B']);
+  assert.equal(snap.played.length, 3);
+  assert.deepEqual(snap.played[1].artists, ['Artist B']);
   assert.equal((await loaded.clearPlayed()).played.length, 0);
   assert.equal((await loaded.clearSearches()).searches.length, 0);
 });

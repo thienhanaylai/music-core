@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { formatClock, youtubeVideoUri, copyText } from '../utils';
+import { formatClock, mediaUri, copyText } from '../utils';
 import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
-import { IconSearch, IconClose, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus } from '../icons';
+import { IconSearch, IconClose, IconCopy, IconYoutube, IconSoundCloud, IconMusic, IconSpark, IconPlay, IconPlus } from '../icons';
+
+const SEARCH_SOURCES = [
+  { id: 'youtube', label: 'YouTube Music', Icon: IconYoutube },
+  { id: 'soundcloud', label: 'SoundCloud', Icon: IconSoundCloud }
+];
 
 function YoutubeCover({ item }) {
   const [broken, setBroken] = useState(false);
@@ -33,6 +38,8 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [items, setItems] = useState([]);
+  const [source, setSource] = useState('youtube');
+  const [searchedSource, setSearchedSource] = useState('youtube');
   const [searchedQuery, setSearchedQuery] = useState('');
   const [cache, setCache] = useState('');
   const [elapsedMs, setElapsedMs] = useState(null);
@@ -54,12 +61,14 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     clearTimeout(suggestTimerRef.current);
   }, []);
 
-  async function runSearch(raw) {
+  async function runSearch(raw, sourceOverride = source) {
     const term = raw.trim();
     if (term.length < 2) {
       setError('Nhập ít nhất 2 ký tự để tìm kiếm.');
       return;
     }
+    const activeSource = sourceOverride === 'soundcloud' ? 'soundcloud' : 'youtube';
+    setSource(activeSource);
     searchAbortRef.current?.abort();
     suggestAbortRef.current?.abort();
     clearTimeout(suggestTimerRef.current);
@@ -74,6 +83,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     setError('');
     try {
       const params = new URLSearchParams({ q: term, limit: '20' });
+      if (activeSource === 'soundcloud') params.set('source', 'soundcloud');
       const data = await api(`/search?${params.toString()}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setItems(Array.isArray(data?.items) ? data.items : []);
@@ -83,13 +93,15 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
       setCache(data?.cache || '');
       setElapsedMs(data?.elapsedMs ?? null);
       setSearchedQuery(term);
-      onSearched?.(term);
+      setSearchedSource(activeSource);
+      onSearched?.(term, activeSource);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       setItems([]);
       setNextCursor(null);
       setHasMore(false);
       setSearchedQuery(term);
+      setSearchedSource(activeSource);
       setError(err?.message || 'Không thể tìm kiếm lúc này.');
     } finally {
       if (!controller.signal.aborted) setLoading(false);
@@ -108,6 +120,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     searchAbortRef.current = controller;
     try {
       const params = new URLSearchParams({ q: term, limit: '20', cursor });
+      if (searchedSource === 'soundcloud') params.set('source', 'soundcloud');
       const data = await api(`/search?${params.toString()}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       const incoming = Array.isArray(data?.items) ? data.items : [];
@@ -152,11 +165,29 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
 
   useEffect(() => {
     if (searchRequest?.term) {
+      const requestedSource = searchRequest.source === 'soundcloud' ? 'soundcloud' : 'youtube';
       setQuery(searchRequest.term);
-      runSearch(searchRequest.term);
+      setSource(requestedSource);
+      runSearch(searchRequest.term, requestedSource);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchRequest?.id]);
+
+  function switchSource(nextSource) {
+    if (nextSource === source) return;
+    setSource(nextSource);
+    setError('');
+    const term = query.trim().length >= 2 ? query.trim() : searchedQuery;
+    if (term && term.length >= 2) {
+      runSearch(term, nextSource);
+    } else {
+      setItems([]);
+      setSearchedQuery('');
+      setSearchedSource(nextSource);
+      setNextCursor(null);
+      setHasMore(false);
+    }
+  }
 
   function handleInputChange(value) {
     setQuery(value);
@@ -196,13 +227,13 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
 
   function handleSubmit(event) {
     event.preventDefault();
-    runSearch(query);
+    runSearch(query, source);
   }
 
   function chooseSuggestion(value) {
     setQuery(value);
     setShowSuggestions(false);
-    runSearch(value);
+    runSearch(value, source);
   }
 
   function clearSearch() {
@@ -211,6 +242,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     setQuery('');
     setItems([]);
     setSearchedQuery('');
+    setSearchedSource(source);
     setError('');
     setCache('');
     setElapsedMs(null);
@@ -232,7 +264,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     if (busyId) return;
     setBusyId(item.id);
     try {
-      const uri = youtubeVideoUri(item);
+      const uri = mediaUri(item);
       if (action === 'play') await onPlayNow(uri);
       else await onAddToQueue(uri);
     } catch (err) {
@@ -247,12 +279,30 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
   return (
     <div className="view-stack">
       <section className="page-hero">
-        <div className="eyebrow"><IconYoutube size={16} /> YouTube Music metadata</div>
-        <h1>Tìm nhạc trên YouTube Music</h1>
+        <div className="eyebrow">
+          {source === 'soundcloud' ? <IconSoundCloud size={16} /> : <IconYoutube size={16} />}
+          {source === 'soundcloud' ? 'SoundCloud' : 'YouTube Music metadata'}
+        </div>
+        <h1>{source === 'soundcloud' ? 'Tìm nhạc trên SoundCloud' : 'Tìm nhạc trên YouTube Music'}</h1>
         <p className="page-subtitle">
-          Tìm bài hát, nghệ sĩ và album nhanh chóng, rồi phát ngay trên loa gắn với server
-          hoặc mở trong trình phát chính thức của YouTube.
+          {source === 'soundcloud'
+            ? 'Tìm bài hát, bản remix và playlist trên SoundCloud rồi phát ngay qua loa gắn với server.'
+            : 'Tìm bài hát, nghệ sĩ và album nhanh chóng rồi phát ngay trên loa gắn với server.'}
         </p>
+        <div className="source-tabs" role="tablist" aria-label="Nguồn tìm kiếm">
+          {SEARCH_SOURCES.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={source === id}
+              className={`source-tab ${source === id ? 'is-active' : ''}`}
+              onClick={() => switchSource(id)}
+            >
+              <Icon size={16} /> {label}
+            </button>
+          ))}
+        </div>
         <form className="search-form" onSubmit={handleSubmit} role="search">
           <div className="search-field">
             <IconSearch size={20} className="search-field-icon" />
@@ -263,8 +313,10 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
               onChange={event => handleInputChange(event.target.value)}
               onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
               onBlur={() => setTimeout(() => setShowSuggestions(false), 120)}
-              placeholder="Nhập tên bài hát, nghệ sĩ, album… (lofi, Tây Nguyên Sound, The Weeknd…)"
-              aria-label="Tìm nhạc trên YouTube Music"
+              placeholder={source === 'soundcloud'
+                ? 'Tìm trên SoundCloud… (lofi chill, remix, The Weeknd…)'
+                : 'Nhập tên bài hát, nghệ sĩ, album… (lofi, Tây Nguyên Sound, The Weeknd…)'}
+              aria-label={source === 'soundcloud' ? 'Tìm nhạc trên SoundCloud' : 'Tìm nhạc trên YouTube Music'}
               autoComplete="off"
               spellCheck="false"
             />
@@ -304,7 +356,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
               key={item.query}
               type="button"
               className="chip"
-              onClick={() => { setQuery(item.query); runSearch(item.query); }}
+              onClick={() => { setQuery(item.query); runSearch(item.query, source); }}
             >
               {item.label}
             </button>
@@ -331,7 +383,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
       {!loading && hasSearched && !error && (
         <div className="result-header">
           <div>
-            <h2>Kết quả cho “{searchedQuery}”</h2>
+            <h2>Kết quả {searchedSource === 'soundcloud' ? 'trên SoundCloud ' : ''}cho “{searchedQuery}”</h2>
             <p>{items.length} bài hát / video{hasMore ? ' · cuộn xuống để tải thêm' : ''}</p>
           </div>
           <div className="result-badges">
@@ -354,7 +406,9 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
                   {Number.isFinite(item.durationSeconds) && (
                     <span className="meta-duration">{formatClock(item.durationSeconds)}</span>
                   )}
-                  <span className="source-pill source-pill--youtube">YouTube</span>
+                  <span className={`source-pill source-pill--${item.source === 'soundcloud' ? 'soundcloud' : 'youtube'}`}>
+                    {item.source === 'soundcloud' ? 'SoundCloud' : 'YouTube'}
+                  </span>
                 </div>
               </div>
               <div className="result-actions">
@@ -413,7 +467,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
         <section className="empty-state">
           <div className="empty-art"><IconMusic size={34} /></div>
           <h2>Bắt đầu tìm nhạc</h2>
-          <p>Nhập tên bài hát hoặc nghệ sĩ ở ô tìm kiếm phía trên. Kết quả YouTube Music sẽ hiển thị dạng danh sách gọn, dễ chọn.</p>
+          <p>Nhập tên bài hát hoặc nghệ sĩ ở ô tìm kiếm phía trên. Kết quả {source === 'soundcloud' ? 'SoundCloud' : 'YouTube Music'} sẽ hiển thị dạng danh sách gọn, dễ chọn.</p>
         </section>
       )}
 
@@ -421,7 +475,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
         <section className="empty-state">
           <div className="empty-art"><IconSearch size={30} /></div>
           <h2>Không tìm thấy kết quả</h2>
-          <p>Thử từ khoá khác, ngắn hơn hoặc kiểm tra lại chính tả.</p>
+          <p>Thử từ khoá khác, ngắn hơn hoặc kiểm tra lại chính tả{searchedSource === 'soundcloud' ? ' (SoundCloud)' : ''}.</p>
         </section>
       )}
     </div>

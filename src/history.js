@@ -14,6 +14,16 @@ export function normalizePlayedTrack(track) {
   const uri = typeof track?.uri === 'string' ? track.uri.trim().slice(0, 2048) : '';
   if (!uri) return null;
   const videoId = videoIdFromUri(uri);
+  let soundcloudUrl = null;
+  if (!videoId && uri.startsWith('soundcloud:track:')) {
+    try {
+      const decoded = Buffer.from(uri.slice('soundcloud:track:'.length), 'base64url').toString('utf8');
+      if (decoded.startsWith('https://soundcloud.com/')) soundcloudUrl = decoded.slice(0, 2048);
+    } catch {
+      /* ignore invalid soundcloud token */
+    }
+  }
+  const source = uri.startsWith('local:track:') ? 'local' : soundcloudUrl ? 'soundcloud' : 'youtube';
   const title = String(track?.title ?? track?.name ?? (videoId ? `YouTube ${videoId}` : 'Không rõ tên bài'))
     .trim().replace(/\s+/g, ' ').slice(0, 300) || 'Không rõ tên bài';
   const rawArtists = Array.isArray(track?.artists) ? track.artists : [];
@@ -32,14 +42,14 @@ export function normalizePlayedTrack(track) {
     : (videoId ? `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg` : null);
   return {
     uri,
-    id: videoId || uri,
+    id: videoId || soundcloudUrl || uri,
     title,
     artists,
     album,
     durationSeconds,
     thumbnail,
-    source: uri.startsWith('local:track:') ? 'local' : 'youtube',
-    url: videoId ? `https://www.youtube.com/watch?v=${videoId}` : null
+    source,
+    url: videoId ? `https://www.youtube.com/watch?v=${videoId}` : soundcloudUrl
   };
 }
 
@@ -61,7 +71,11 @@ export class HistoryStore {
       this.data.searches = searches
         .filter(item => item && typeof item.query === 'string' && Number.isFinite(item.at))
         .slice(0, MAX_SEARCHES)
-        .map(item => ({ query: item.query.slice(0, 240), at: item.at }));
+        .map(item => ({
+          query: item.query.slice(0, 240),
+          source: item.source === 'soundcloud' ? 'soundcloud' : 'youtube',
+          at: item.at
+        }));
       this.data.played = played
         .map(item => {
           const normalized = normalizePlayedTrack(item);
@@ -101,19 +115,20 @@ export class HistoryStore {
     };
   }
 
-  async addSearch(query) {
+  async addSearch(query, source = 'youtube') {
     const clean = String(query ?? '').normalize('NFC').trim().replace(/\s+/gu, ' ').slice(0, 240);
     if (clean.length < 2) return this.snapshot();
-    const key = clean.toLocaleLowerCase('vi');
+    const selectedSource = source === 'soundcloud' ? 'soundcloud' : 'youtube';
+    const key = `${clean.toLocaleLowerCase('vi')}|${selectedSource}`;
     const first = this.data.searches[0];
-    if (first && first.query.toLocaleLowerCase('vi') === key && Date.now() - first.at < 5000) {
+    if (first && `${first.query.toLocaleLowerCase('vi')}|${first.source}` === key && Date.now() - first.at < 5000) {
       first.at = Date.now();
       await this._persist();
       return this.snapshot();
     }
     this.data.searches = [
-      { query: clean, at: Date.now() },
-      ...this.data.searches.filter(item => item.query.toLocaleLowerCase('vi') !== key)
+      { query: clean, source: selectedSource, at: Date.now() },
+      ...this.data.searches.filter(item => `${item.query.toLocaleLowerCase('vi')}|${item.source}` !== key)
     ].slice(0, MAX_SEARCHES);
     await this._persist();
     return this.snapshot();

@@ -98,3 +98,20 @@ export function youtubeVideoUri(item) {
   const title = (item?.title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';
   return `youtube:video/${encodeURIComponent(title)}.${id}`;
 }
+
+function base64UrlEncode(value) {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+export function mediaUri(item) {
+  if (typeof item?.uri === 'string' && item.uri.startsWith('soundcloud:track:')) return item.uri;
+  if (item?.source === 'soundcloud' || item?.playback === 'soundcloud') {
+    if (typeof item?.url === 'string' && item.url.startsWith('https://soundcloud.com/')) {
+      return 'soundcloud:track:' + base64UrlEncode(item.url);
+    }
+  }
+  return youtubeVideoUri(item);
+}

@@ -8,13 +8,13 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
   - Truy cập trực tiếp trong LAN, không cần token hay đăng nhập (chỉ dùng nội bộ).
   - Tab **Đề xuất**: các mục **theo gu nhạc** (Lofi chill, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok), nhạc thịnh hành / video mới / gợi ý công khai từ YouTube Music (explore + home feed, cache 15 phút, tối đa 25 bài/mục), phát ngay ra loa server. Trên web desktop mỗi mục hiển thị dạng **lưới 4 cột**, trên mobile cuộn ngang; nút icon ở góc phải mỗi mục cho phép **thu gọn thành một hàng** hoặc **mở rộng dạng lưới** (ghi nhớ lựa chọn theo trình duyệt); có chip điều hướng nhanh giữa các mục gu nhạc.
   - **Kết nối Gmail/YouTube (device-code login)**: bấm *Kết nối Gmail để cá nhân hoá*, mở `google.com/device`, nhập mã hiển thị trên màn hình và cho phép trên Google. Sau khi kết nối, tab Đề xuất lấy **trang chủ YouTube Music đã cá nhân hoá** của tài khoản bạn; token lưu server-side trong volume `api-data` (`/data/youtube-auth.json`, quyền 600), có nút ngắt kết nối.
-  - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; **Phát ngay** hoặc **Thêm vào hàng đợi** để phát trực tiếp ra loa server; vẫn có nút mở link chính thức YouTube.
+  - Tìm kiếm YouTube Music & **SoundCloud** (tab chọn nguồn **YouTube Music / SoundCloud** trong tab Khám phá): bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; **Phát ngay** hoặc **Thêm vào hàng đợi** để phát trực tiếp ra loa server.
   - Quản lý hàng đợi nhạc local + YouTube, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
   - **Lịch sử đã nghe & lịch sử tìm kiếm**: tự động lưu server-side trong volume `api-data` (`/data/history.json`, quyền 600) — mọi lần tìm kiếm và mọi bài phát qua Mopidy (`track_playback_started`) được ghi lại, chống trùng, tối đa 30 từ khoá / 50 bài gần nhất. Sidebar trái có 2 khối **Lịch sử đã nghe** (bấm để phát lại, có nút xoá) và **Lịch sử tìm kiếm** (bấm để tìm lại, có nút xoá); ô tìm kiếm trên header hiển thị **Tìm kiếm gần đây** trước gợi ý nhanh.
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
   - Giao diện responsive cho máy tính, tablet và điện thoại.
-- **YouTube.js (`youtubei.js`)** tìm metadata YouTube Music; khi chọn bài, API tạo URI `youtube:video/...` và Mopidy container resolve audio bằng **yt-dlp + Deno** rồi phát qua GStreamer/ALSA ra loa server.
-- **Mopidy** phát cả **nhạc local được phép sử dụng** (`local:track:...`) lẫn **âm thanh YouTube** (`youtube:video/...`), quản lý hàng đợi và âm lượng. Pipeline GStreamer có sẵn `audioconvert ! audioresample ! equalizer-10bands name=eq ! audioconvert ! audioresample ! alsasink`, điều khiển bởi extension `yt_bridge` qua cổng nội bộ 6681 (không publish ra host), nên EQ 10 băng tần chạy ngay trong engine hiện tại.
+- **YouTube.js (`youtubei.js`)** tìm metadata YouTube Music; **SoundCloud** tìm qua SoundCloud public API (client_id tự động lấy từ trang chủ, cache 1 giờ). Khi chọn bài, API tạo URI `youtube:video/...` hoặc `soundcloud:track:<base64url(permalink)>` và Mopidy container resolve audio bằng **yt-dlp + Deno** rồi phát qua GStreamer/ALSA ra loa server.
+- **Mopidy** phát cả **nhạc local được phép sử dụng** (`local:track:...`), **âm thanh YouTube** (`youtube:video/...`) và **SoundCloud** (`soundcloud:track:...`), quản lý hàng đợi và âm lượng. Pipeline GStreamer có sẵn `audioconvert ! audioresample ! equalizer-10bands name=eq ! audioconvert ! audioresample ! alsasink`, điều khiển bởi extension `yt_bridge` qua cổng nội bộ 6681 (không publish ra host), nên EQ 10 băng tần chạy ngay trong engine hiện tại.
 - Hai tác vụ độc lập để lỗi từ YouTube không làm dừng nhạc local.
 
 ## Kiến trúc
@@ -92,9 +92,9 @@ Muốn đổi thiết bị: sửa `ALSA_DEVICE` trong `.env` rồi chạy `docke
 Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP LAN). **Truy cập trực tiếp, không cần token hay đăng nhập** (dành cho mạng nội bộ tin cậy).
 
 1. Tab **Đề xuất** (mặc định): xem các nhóm **Thịnh hành**, **Video nhạc mới**, gợi ý từ YouTube Music; bấm **Kết nối Gmail để cá nhân hoá** nếu muốn đề xuất riêng theo tài khoản Google (nhập mã tại `google.com/device`). Bấm **Phát ngay** / nút thêm để phát qua loa server.
-2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập (kết hợp gợi ý YouTube + từ khoá gu nhạc: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok); chip **Gu nhạc của bạn** tìm nhanh; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Sao chép link YouTube**; tự động tải thêm kết quả khi cuộn tới cuối danh sách (kèm nút **Tải thêm kết quả**).
+2. Tab **Khám phá**: chọn nguồn **YouTube Music** hoặc **SoundCloud**, tìm metadata, gợi ý autocomplete khi nhập (kết hợp gợi ý YouTube + từ khoá gu nhạc: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok); chip **Gu nhạc của bạn** tìm nhanh; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Sao chép link**; tự động tải thêm kết quả khi cuộn tới cuối danh sách (kèm nút **Tải thêm kết quả**).
 3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
-4. Panel **Hàng đợi** bên phải (trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
+4. Panel **Hàng đợi** nằm trong sidebar bên trái (bố cục giống YouTube: điều hướng, hàng đợi, lịch sử ở trái; nội dung chính rộng bên phải; trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
 5. **Thanh tìm kiếm nhanh trên header** (mọi tab): gõ từ khoá hoặc focus để xem gợi ý nhanh theo gu nhạc + gợi ý YouTube; chọn/Enter sẽ chuyển sang tab Khám phá và tìm ngay.
 6. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, nút **Equalizer** (10 băng tần, preset Phẳng/Lofi/Bass Boost/Vocal/Rock/Pop/Treble Boost, áp dụng trực tiếp trong pipeline GStreamer của Mopidy, tự lưu và khôi phục sau restart), trạng thái realtime.
 
@@ -167,7 +167,7 @@ curl -sS -G "$BASE/api/v1/library/search" \
   --data-urlencode 'q=sample'
 ```
 
-Dùng URI `local:track:...` có trong kết quả library/search hoặc URI `youtube:video/...` từ kết quả search để queue. Không dùng URL bên ngoài tùy ý làm URI phát.
+Dùng URI `local:track:...` có trong kết quả library/search, URI `youtube:video/...` hoặc `soundcloud:track:...` từ kết quả search để queue. Không dùng URL bên ngoài tùy ý làm URI phát.
 
 ```bash
 # Thay bằng URI thực trả về bởi local search

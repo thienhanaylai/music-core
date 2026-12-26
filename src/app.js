@@ -26,7 +26,8 @@ const querySchema = {
     properties: {
       q: { type: 'string', minLength: 2, maxLength: 240 },
       limit: { type: 'integer', minimum: 1, maximum: 25, default: 15 },
-      cursor: { type: 'string', minLength: 1, maxLength: 4096 }
+      cursor: { type: 'string', minLength: 1, maxLength: 4096 },
+      source: { type: 'string', enum: ['youtube', 'soundcloud'] }
     }, additionalProperties: false
   }
 };
@@ -34,7 +35,7 @@ const bodySchema = (properties, required = Object.keys(properties)) => ({
   body: { type: 'object', properties, required, additionalProperties: false }
 });
 
-export function createApp({ config, search, mopidy, eq, events, history, logger = false }) {
+export function createApp({ config, search, soundcloudSearch, mopidy, eq, events, history, logger = false }) {
   const app = Fastify({ logger, bodyLimit: 16384, requestTimeout: 30000, connectionTimeout: 15000 });
 
   app.addHook('onRequest', async (request, reply) => {
@@ -92,16 +93,19 @@ export function createApp({ config, search, mopidy, eq, events, history, logger 
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/api/v1/ready', async () => ({ mopidy: await mopidy.rpc('core.get_version') }));
   app.get('/api/v1/search', { schema: querySchema }, async (request, reply) => {
+    const source = request.query.source === 'soundcloud' ? 'soundcloud' : 'youtube';
+    const service = source === 'soundcloud' ? soundcloudSearch : search;
+    if (!service) throw new AppError(503, 'SOUNDCLOUD_UNAVAILABLE', 'SoundCloud search chưa được cấu hình.');
     const start = performance.now();
-    const result = await search.requestPage(request.query.q, request.query.limit, request.query.cursor ?? null);
+    const result = await service.requestPage(request.query.q, request.query.limit, request.query.cursor ?? null);
     const elapsedMs = Number((performance.now() - start).toFixed(3));
     if (history && !request.query.cursor) {
-      await history.addSearch(request.query.q);
+      await history.addSearch(request.query.q, source);
       events?.publish('history_changed', { kind: 'search' });
     }
     reply.header('X-Cache', result.cache);
     reply.header('Server-Timing', `search;dur=${elapsedMs}`);
-    return { ...result, elapsedMs };
+    return { ...result, source, elapsedMs };
   });
   app.get('/api/v1/suggest', { schema: querySchema }, async (request, reply) => {
     const start = performance.now();

@@ -10,11 +10,11 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /icons/:file | — | PWA icons 192/512/maskable/apple-touch |
 | GET | /healthz | — | {status:"ok"} |
 | GET | /api/v1/ready | — | {mopidy: version} |
-| GET | /api/v1/search | q (2–240 ký tự), limit 1–25 (default 15), cursor (tuỳ chọn, lấy từ `nextCursor`) | {items,nextCursor,hasMore,cache,elapsedMs} — lần đầu trả kèm `nextCursor`; truyền lại `cursor` để tải trang tiếp theo |
+| GET | /api/v1/search | q (2–240 ký tự), limit 1–25 (default 15), cursor (tuỳ chọn), source (`youtube` mặc định hoặc `soundcloud`) | {items,nextCursor,hasMore,source,cache,elapsedMs} — lần đầu trả kèm `nextCursor`; truyền lại `cursor` để tải trang tiếp theo |
 | GET | /api/v1/suggest | q, limit | {items: string[],cache,elapsedMs} |
 | GET | /api/v1/recommendations | — | {sections:[{id,title,source:personal|interest|explore|home,description?,items}],personalized,cache,elapsedMs} (mỗi mục tối đa 25 bài, cache 15 phút; khi Gmail đã kết nối, các mục `source:personal` lấy từ YouTube TV client) |
 | GET | /api/v1/youtube/auth | — | {connected,pending,error} |
-| GET | /api/v1/history | — | {searches:[{query,at}],played:[{uri,id,title,artists,album,durationSeconds,thumbnail,source,url,playedAt,plays}]} |
+| GET | /api/v1/history | — | {searches:[{query,source,at}],played:[{uri,id,title,artists,album,durationSeconds,thumbnail,source,url,playedAt,plays}]} |
 | POST | /api/v1/history/played | {uri,title?,artists?,durationSeconds?,thumbnail?,album?} | ghi thủ công một bài đã phát, trả về toàn bộ lịch sử (tự động ghi qua Mopidy event `track_playback_started`) |
 | DELETE | /api/v1/history/played | — | xoá lịch sử đã nghe, trả về snapshot mới |
 | DELETE | /api/v1/history/search | — | xoá lịch sử tìm kiếm, trả về snapshot mới |
@@ -23,7 +23,7 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /api/v1/library/search | q, limit | {items: Mopidy Track[]} |
 | GET | /api/v1/player | — | {state,track,positionMs,volume} |
 | GET | /api/v1/queue | — | Mopidy TlTrack[] |
-| POST | /api/v1/queue | {uri: local:track:... hoặc youtube:video/...} | 201, TlTrack[] |
+| POST | /api/v1/queue | {uri: local:track:... hoặc youtube:video/... hoặc soundcloud:track:...} | 201, TlTrack[] |
 | DELETE | /api/v1/queue/:tlid | tlid integer | removed items |
 | DELETE | /api/v1/queue | — | Mopidy clear result |
 | GET | /api/v1/queue/options | — | {repeat, random, consume} |
@@ -63,7 +63,7 @@ Metadata item schema (example synthetic data):
 }
 ```
 
-The item is metadata from YouTube Music. In the Web UI, **Phát ngay** / **Thêm vào hàng đợi** converts the item to a `youtube:video/<encoded-title>.<id>` URI so Mopidy plays its audio through the server speakers using yt-dlp. The `url` field remains the official YouTube watch URL. For local server playback you can also choose a scanned local track from /library/search (URI `local:track:...`).
+The item is metadata from YouTube Music (`source: youtube`) or SoundCloud (`source: soundcloud`, with `uri: soundcloud:track:...`). In the Web UI, **Phát ngay** / **Thêm vào hàng đợi** converts the item to a `youtube:video/<encoded-title>.<id>` URI or uses the SoundCloud `uri` so Mopidy plays its audio through the server speakers using yt-dlp. The `url` field remains the official YouTube/SoundCloud page URL. For local server playback you can also choose a scanned local track from /library/search (URI `local:track:...`).
 
 Errors:
 

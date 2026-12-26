@@ -11,9 +11,11 @@ export function normalizeQuery(raw) {
 }
 
 export class SearchService {
-  constructor(provider, config) {
+  constructor(provider, config, options = {}) {
     this.provider = provider;
     this.config = config;
+    this.upstreamCode = options.upstreamCode ?? 'YOUTUBE_UNAVAILABLE';
+    this.upstreamMessage = options.upstreamMessage ?? 'YouTube metadata search is unavailable';
     this.cache = new LruTtl(config.maxEntries);
     this.inflight = new Map();
     this.stats = { hit: 0, miss: 0, coalesced: 0, errors: 0, busy: 0 };
@@ -47,7 +49,7 @@ export class SearchService {
     }).catch(error => {
       this.stats.errors++;
       if (error instanceof AppError) throw error;
-      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube metadata search is unavailable');
+      throw new AppError(502, this.upstreamCode, this.upstreamMessage);
     }).finally(() => this.inflight.delete(key));
     this.inflight.set(key, pending);
     return { items: await pending, cache: 'MISS' };
@@ -94,7 +96,7 @@ export class SearchService {
     }).catch(error => {
       this.stats.errors++;
       if (error instanceof AppError) throw error;
-      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube metadata search is unavailable');
+      throw new AppError(502, this.upstreamCode, this.upstreamMessage);
     }).finally(() => this.inflight.delete(key));
     this.inflight.set(key, pending);
     return { ...(await pending), cache: 'MISS' };
