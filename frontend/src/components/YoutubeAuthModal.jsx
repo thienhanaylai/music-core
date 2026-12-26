@@ -1,25 +1,34 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { copyText, selectElementText } from '../utils';
 import { IconLogo, IconClose, IconExternal, IconCopy, IconCheck } from '../icons.jsx';
 
 export default function YoutubeAuthModal({ pending, error, onClose }) {
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState('idle');
+  const codeRef = useRef(null);
+  const resetTimerRef = useRef(null);
 
   useEffect(() => {
-    setCopied(false);
+    setCopyState('idle');
+    clearTimeout(resetTimerRef.current);
     const onKeyDown = event => { if (event.key === 'Escape') onClose(); };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      clearTimeout(resetTimerRef.current);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [onClose, pending?.userCode]);
 
   async function copyCode() {
-    try {
-      await navigator.clipboard.writeText(pending.userCode);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      /* user can select code manually */
+    clearTimeout(resetTimerRef.current);
+    const copied = await copyText(pending.userCode);
+    if (copied) {
+      setCopyState('copied');
+      resetTimerRef.current = setTimeout(() => setCopyState('idle'), 2200);
+      return;
     }
+    setCopyState('failed');
+    selectElementText(codeRef.current);
   }
 
   return createPortal(
@@ -38,12 +47,28 @@ export default function YoutubeAuthModal({ pending, error, onClose }) {
 
         <div className="auth-code-label">Mã đăng nhập của bạn</div>
         <div className="auth-device-row">
-          <code className="device-code" aria-label="Mã đăng nhập Google">{pending.userCode}</code>
-          <button type="button" className="btn btn-secondary auth-copy" onClick={copyCode}>
-            {copied ? <IconCheck size={16} /> : <IconCopy size={16} />}
-            {copied ? 'Đã chép' : 'Sao chép mã'}
+          <code
+            ref={codeRef}
+            className="device-code"
+            aria-label="Mã đăng nhập Google"
+            title="Bấm để chọn toàn bộ mã"
+            onClick={event => selectElementText(event.currentTarget)}
+          >{pending.userCode}</code>
+          <button
+            type="button"
+            className="btn btn-secondary auth-copy"
+            onClick={copyCode}
+            aria-live="polite"
+          >
+            {copyState === 'copied' ? <IconCheck size={16} /> : <IconCopy size={16} />}
+            {copyState === 'copied' ? 'Đã chép' : 'Sao chép mã'}
           </button>
         </div>
+        {copyState === 'failed' && (
+          <p className="auth-copy-error" role="alert">
+            Trình duyệt không cho sao chép tự động. Mã đã được chọn sẵn — nhấn <strong>Ctrl+C</strong> (hoặc <strong>⌘C</strong> trên Mac) để chép.
+          </p>
+        )}
 
         <a
           className="btn btn-primary btn-lg auth-open-link"

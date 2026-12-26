@@ -2916,18 +2916,36 @@ code {
 }
 
 .device-code {
+  display: block;
   flex: 1 1 200px;
   padding: 13px 10px;
   color: var(--accent);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: clamp(1.45rem, 7vw, 2rem);
   font-weight: 800;
+  line-height: 1.15;
   letter-spacing: 0.16em;
   text-align: center;
   background: rgba(47, 243, 181, 0.08);
   border: 1px dashed rgba(47, 243, 181, 0.45);
   border-radius: 13px;
   user-select: all;
+  cursor: pointer;
+}
+
+.auth-copy-error {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  color: #ffd9a8;
+  font-size: 0.76rem;
+  line-height: 1.45;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 10px;
+}
+
+.auth-copy-error strong {
+  color: #fff;
 }
 
 .auth-copy {

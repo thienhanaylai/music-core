@@ -41,6 +41,58 @@ export function debounce(fn, delay = 300) {
   return wrapped;
 }
 
+export async function copyText(text) {
+  const value = String(text ?? '');
+  if (!value) return false;
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      /* fall back to legacy copy below (also works on LAN HTTP) */
+    }
+  }
+  const area = document.createElement('textarea');
+  area.value = value;
+  area.setAttribute('readonly', '');
+  area.setAttribute('aria-hidden', 'true');
+  area.style.position = 'fixed';
+  area.style.top = '0';
+  area.style.left = '-9999px';
+  area.style.opacity = '0';
+  area.style.fontSize = '16px';
+  const previousFocus = document.activeElement;
+  document.body.appendChild(area);
+  let copied = false;
+  try {
+    area.focus({ preventScroll: true });
+    area.select();
+    area.setSelectionRange(0, value.length);
+    copied = document.execCommand('copy');
+  } catch {
+    copied = false;
+  } finally {
+    area.remove();
+    if (previousFocus && typeof previousFocus.focus === 'function' && previousFocus.isConnected) {
+      previousFocus.focus({ preventScroll: true });
+    }
+  }
+  return copied;
+}
+
+export function selectElementText(element) {
+  if (!element) return;
+  try {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  } catch {
+    /* selection unavailable */
+  }
+}
+
 export function youtubeVideoUri(item) {
   const id = item?.id;
   const title = (item?.title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';

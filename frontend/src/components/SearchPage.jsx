@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { formatClock, youtubeVideoUri } from '../utils';
+import { formatClock, youtubeVideoUri, copyText } from '../utils';
 import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
 import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus, IconHeadphones } from '../icons';
 
@@ -149,12 +149,9 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
   }
 
   async function copyLink(url) {
-    try {
-      await navigator.clipboard.writeText(url);
-      notify('Đã sao chép link YouTube.', 'success');
-    } catch {
-      notify('Không thể sao chép link.', 'error');
-    }
+    const copied = await copyText(url);
+    if (copied) notify('Đã sao chép link YouTube.', 'success');
+    else notify('Không thể sao chép link.', 'error');
   }
 
   async function handleAction(item, action) {
