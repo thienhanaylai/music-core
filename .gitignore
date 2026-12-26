@@ -5,3 +5,5 @@ frontend/dist/
 music/*
 !music/.gitkeep
 *.log
+__pycache__/
+*.pyc
