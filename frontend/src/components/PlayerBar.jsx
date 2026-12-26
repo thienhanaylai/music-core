@@ -5,12 +5,24 @@ import {
   IconPlay, IconPause, IconStop, IconNext, IconPrev, IconVolume, IconMute, IconMusic, IconDisc, IconEqualizer
 } from '../icons';
 
+function deriveThumbnail(track) {
+  const explicit = track?.thumbnail || track?.album?.images?.[0]?.uri;
+  if (explicit) return explicit;
+  const uri = String(track?.uri || '');
+  if (uri.startsWith('youtube:video')) {
+    const match = /^youtube:video(?::([A-Za-z0-9_-]{11})|\/.+\.([A-Za-z0-9_-]{11}))$/.exec(uri);
+    const videoId = match?.[1] || match?.[2];
+    if (videoId) return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+  }
+  return null;
+}
+
 export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev, onSeek, onVolume, onOpenTrackDetail }) {
   const track = player?.track || null;
   const state = player?.state || 'stopped';
   const durationMs = trackDurationMs(track);
   const positionMs = Number.isFinite(player?.positionMs) ? player.positionMs : 0;
-  const thumbnail = track?.thumbnail || track?.album?.images?.[0]?.uri || null;
+  const thumbnail = deriveThumbnail(track);
   const canOpenDetail = Boolean(track && onOpenTrackDetail);
 
   const [seekValue, setSeekValue] = useState(0);
