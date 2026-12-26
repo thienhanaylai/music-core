@@ -79,11 +79,6 @@ export default function YoutubeAuthModal({ pending, error, onClose }) {
           <IconExternal size={17} /> Mở trang đăng nhập Google
         </a>
 
-        <div className="auth-waiting" role="status">
-          <span className="spinner" />
-          <span>Đang chờ xác nhận trên Google… Trang này sẽ tự cập nhật sau khi bạn đăng nhập và cho phép.</span>
-        </div>
-
         {error && <div className="callout callout--error" role="alert">{error}</div>}
 
         <div className="auth-steps">

@@ -208,11 +208,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
       <section className="page-hero rec-hero">
         <div className="eyebrow"><IconSpark size={16} /> Đề xuất theo xu hướng · YouTube Music</div>
         <h1>Đề xuất cho bạn</h1>
-        <p className="page-subtitle">
-          {auth.connected
-            ? 'Đang hiển thị đề xuất cá nhân hoá từ trang chủ YouTube Music của tài khoản Gmail đã kết nối, kèm các mục theo gu nhạc của bạn và xu hướng chung. Bấm phát để nghe ngay trên loa server.'
-            : 'Đề xuất theo gu của bạn: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok — kèm nhạc thịnh hành, video mới và gợi ý YouTube Music. Kết nối Gmail để nhận đề xuất cá nhân hoá.'}
-        </p>
         <div className="rec-auth-row">
           {auth?.connected ? (
             <>
@@ -265,7 +260,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
             <div className="rec-section" key={s}>
               <div className="skeleton skeleton-line skeleton-line--short rec-skeleton-title" />
               <div className="shelf-row">
-                {Array.from({ length: 5 }).map((_, i) => (
+                {Array.from({ length: 10 }).map((_, i) => (
                   <div className="rec-card rec-card--skeleton" key={i}>
                     <div className="rec-cover skeleton" />
                     <div className="skeleton skeleton-line skeleton-line--long" />
@@ -307,7 +302,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
               </p>
             </div>
           </div>
-          <div className="shelf-row">
+          <div className="shelf-row rec-grid">
             {section.items.map(item => (
               <RecCard
                 key={`${section.id}-${item.id}`}
@@ -320,18 +315,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
           </div>
         </section>
       ))}
-
-      {!loading && sections.length > 0 && (
-        <div className="callout callout--info">
-          <IconHeadphones size={18} />
-          <span>
-            {auth?.connected
-              ? 'Đề xuất cá nhân hoá đang lấy từ trang chủ YouTube Music của tài khoản Gmail đã kết nối (token lưu trên server, không lộ ra trình duyệt).'
-              : 'Đề xuất đang lấy công khai từ YouTube Music theo khu vực, không cần đăng nhập. Bấm “Kết nối Gmail” để nhận đề xuất cá nhân hoá như trên YouTube của bạn.'}
-            {' '}Bấm <strong>Phát ngay</strong> để nghe qua loa server.
-          </span>
-        </div>
-      )}
 
       {authOpen && auth?.pending?.userCode && (
         <YoutubeAuthModal

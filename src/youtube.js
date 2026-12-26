@@ -324,7 +324,7 @@ export class YoutubeMetadataProvider {
     }
   }
 
-  async recommendations(limitPerSection = 12) {
+  async recommendations(limitPerSection = 25) {
     try {
       const yt = await this.client();
       const signedIn = Boolean(yt.session.logged_in);

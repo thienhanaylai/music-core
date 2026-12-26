@@ -8,7 +8,7 @@ import PlayerBar from './components/PlayerBar.jsx';
 import InstallHelp from './components/InstallHelp.jsx';
 import HeaderSearch from './components/HeaderSearch.jsx';
 import {
-  IconLogo, IconYoutube, IconDisc, IconQueue, IconHeadphones, IconCheck, IconClose, IconDownload, IconSpark
+  IconLogo, IconYoutube, IconDisc, IconQueue, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -33,7 +33,6 @@ export default function App() {
   const [queue, setQueue] = useState([]);
   const [options, setOptions] = useState({ repeat: false, random: false, consume: false });
   const [mopidy, setMopidy] = useState({ status: 'checking', version: null });
-  const [live, setLive] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimer = useRef(null);
   const volumeTimer = useRef(null);
@@ -164,10 +163,6 @@ export default function App() {
         checkReady();
       }, 180);
     };
-    source.onopen = () => setLive(true);
-    source.addEventListener('connected', () => setLive(true));
-    source.addEventListener('disconnected', () => setLive(false));
-    source.onerror = () => setLive(false);
     const events = [
       'tracklist_changed', 'playback_state_changed', 'track_playback_started', 'track_playback_ended',
       'track_playback_paused', 'track_playback_resumed', 'seeked', 'volume_changed', 'mute_changed', 'options_changed'
@@ -176,7 +171,6 @@ export default function App() {
     return () => {
       clearTimeout(timer);
       source.close();
-      setLive(false);
     };
   }, [refreshPlayer, refreshQueue, refreshOptions, checkReady]);
 
@@ -380,20 +374,6 @@ export default function App() {
             </button>
           </nav>
 
-          <div className="sidebar-card">
-            <div className="sidebar-card-title"><IconHeadphones size={16} /> Loa máy chủ</div>
-            <p>Mopidy phát nhạc YouTube và file local trực tiếp qua Alsa <code>hw:0,0</code>.</p>
-            <div className="sidebar-stats">
-              <div>
-                <span>Hàng đợi</span>
-                <strong>{queue.length}</strong>
-              </div>
-              <div>
-                <span>Realtime</span>
-                <strong className={live ? 'text-success' : 'text-muted'}>{live ? 'Trực tiếp' : 'Đang chờ'}</strong>
-              </div>
-            </div>
-          </div>
         </aside>
 
         <main className="main-content">

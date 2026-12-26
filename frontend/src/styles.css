@@ -167,8 +167,11 @@ code {
 
 .spinner {
   display: inline-block;
+  flex: 0 0 auto;
   width: 18px;
   height: 18px;
+  aspect-ratio: 1;
+  box-sizing: border-box;
   border: 2px solid rgba(255, 255, 255, 0.2);
   border-top-color: var(--accent);
   border-radius: 50%;
@@ -2752,6 +2755,73 @@ code {
   margin-left: 10px;
 }
 
+/* Desktop recommendations: grid cards instead of mobile horizontal shelf */
+@media (min-width: 861px) {
+  .shelf-row {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .shelf-row .rec-card {
+    flex: none;
+    width: 100%;
+    scroll-snap-align: unset;
+  }
+
+  .shelf-row .rec-card-actions {
+    gap: 4px;
+  }
+
+  .shelf-row .rec-card-actions .rec-action-icon {
+    flex-basis: 28px;
+    width: 28px;
+    height: 28px;
+  }
+
+  .shelf-row .rec-action-play {
+    padding: 6px 5px;
+    gap: 4px;
+    font-size: 0.7rem;
+  }
+
+  .shelf-row .rec-action-play svg {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1399px) {
+  .shelf-row .rec-card-actions .rec-action-icon {
+    flex-basis: 26px;
+    width: 26px;
+    height: 26px;
+  }
+
+  .shelf-row .rec-action-play {
+    padding: 6px 4px;
+    font-size: 0.67rem;
+  }
+
+  .shelf-row .rec-action-play svg {
+    display: none;
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1299px) {
+  .shelf-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 861px) and (max-width: 1120px) {
+  .shelf-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 860px) {
   .nav-short {
     display: inline;
@@ -2819,9 +2889,12 @@ code {
   }
 
   .shelf-row {
+    display: flex;
     gap: 10px;
     margin: 0 -12px;
     padding: 2px 12px 8px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
   }
 
   .rec-card {
@@ -2958,21 +3031,11 @@ code {
   margin-top: 11px;
 }
 
-.auth-waiting {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 13px 0;
-  color: var(--text-2);
-  font-size: 0.79rem;
-  line-height: 1.45;
-}
-
 .auth-steps {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  margin-top: 12px;
+  margin-top: 13px;
   padding: 11px 12px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid var(--border);
