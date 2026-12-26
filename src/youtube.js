@@ -6,12 +6,12 @@ const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
 const textOf = value => typeof value === 'string' ? value : value?.text ?? value?.toString?.() ?? '';
 
 export const INTEREST_TOPICS = [
-  { id: 'lofi', title: 'Lofi chill', query: 'lofi chill', description: 'Nhạc lofi thư giãn, tập trung & ngủ ngon' },
-  { id: 'taynguyensound', title: 'Tây Nguyên Sound', query: 'Tây Nguyên Sound', description: 'Chất nhạc đường phố Tây Nguyên Sound' },
-  { id: 'bancotaima', title: 'Bạn Có Tài Mà', query: 'Bạn Có Tài Mà', description: 'BCTM và những bản hit quen tai' },
-  { id: 'theweeknd', title: 'The Weeknd', query: 'The Weeknd', description: 'Những bản hit của The Weeknd' },
-  { id: 'usuk', title: 'US-UK', query: 'US UK hits', description: 'Nhạc Âu Mỹ thịnh hành' },
-  { id: 'tiktok', title: 'TikTok', query: 'TikTok viral songs', description: 'Nhạc viral TikTok đang hot' }
+  { id: 'lofi', title: 'Lofi chill', query: 'lofi chill', secondaryQuery: 'lofi chill mix', description: 'Nhạc lofi thư giãn, tập trung & ngủ ngon' },
+  { id: 'taynguyensound', title: 'Tây Nguyên Sound', query: 'Tây Nguyên Sound', secondaryQuery: 'TaynguyenSound', description: 'Chất nhạc đường phố Tây Nguyên Sound' },
+  { id: 'bancotaima', title: 'Bạn Có Tài Mà', query: 'Bạn Có Tài Mà', secondaryQuery: 'Bạn Có Tài Mà BCTM', description: 'BCTM và những bản hit quen tai' },
+  { id: 'theweeknd', title: 'The Weeknd', query: 'The Weeknd', secondaryQuery: 'The Weeknd hits', description: 'Những bản hit của The Weeknd' },
+  { id: 'usuk', title: 'US-UK', query: 'US UK hits', secondaryQuery: 'US UK hits playlist', description: 'Nhạc Âu Mỹ thịnh hành' },
+  { id: 'tiktok', title: 'TikTok', query: 'TikTok viral songs', secondaryQuery: 'nhạc TikTok', description: 'Nhạc viral TikTok đang hot' }
 ];
 
 export function normalizeMusicResults(result, limit) {
@@ -335,7 +335,12 @@ export class YoutubeMetadataProvider {
       tasks.push({ source: 'explore', promise: yt.music.getExplore() });
       if (!signedIn) tasks.push({ source: 'home', promise: yt.music.getHomeFeed() });
       for (const topic of INTEREST_TOPICS) {
-        tasks.push({ source: 'interest', topic, promise: yt.music.search(topic.query, { type: 'song' }) });
+        const queries = [topic.query, topic.secondaryQuery].filter(Boolean);
+        tasks.push({
+          source: 'interest',
+          topic,
+          promise: Promise.allSettled(queries.map(query => yt.music.search(query, { type: 'song' })))
+        });
       }
       const settled = await Promise.allSettled(tasks.map(task => task.promise));
       const addFromResult = (result, source) => {
@@ -358,7 +363,19 @@ export class YoutubeMetadataProvider {
         if (entry.status !== 'fulfilled') return;
         const task = tasks[index];
         if (task.source === 'interest') {
-          const items = normalizeMusicResults(entry.value, limitPerSection);
+          const merged = [];
+          const seenIds = new Set();
+          for (const result of Array.isArray(entry.value) ? entry.value : [entry.value]) {
+            if (!result || result.status !== 'fulfilled') continue;
+            for (const item of normalizeMusicResults(result.value, limitPerSection)) {
+              if (seenIds.has(item.id)) continue;
+              seenIds.add(item.id);
+              merged.push(item);
+              if (merged.length >= limitPerSection) break;
+            }
+            if (merged.length >= limitPerSection) break;
+          }
+          const items = merged;
           if (items.length === 0) return;
           const key = task.topic.title.toLocaleLowerCase('vi');
           if (seenTitles.has(key)) return;
