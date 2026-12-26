@@ -95,9 +95,8 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
   const [error, setError] = useState('');
   const [cache, setCache] = useState('');
   const [elapsedMs, setElapsedMs] = useState(null);
-  const [nextCursor, setNextCursor] = useState(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadMoreError, setLoadMoreError] = useState('');
+  const [loadingSection, setLoadingSection] = useState('');
+  const [sectionErrors, setSectionErrors] = useState({});
   const [busyKey, setBusyKey] = useState('');
   const [auth, setAuth] = useState({ connected: false, pending: null, error: null });
   const [authBusy, setAuthBusy] = useState(false);
@@ -132,45 +131,53 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
-    setLoadMoreError('');
+    setSectionErrors({});
+    setLoadingSection('');
     try {
       const data = await api('/recommendations');
       setSections(Array.isArray(data?.sections) ? data.sections : []);
-      setNextCursor(typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null);
       setCache(data?.cache || '');
       setElapsedMs(data?.elapsedMs ?? null);
     } catch (err) {
       setError(err?.message || 'Không tải được đề xuất lúc này.');
       setSections([]);
-      setNextCursor(null);
     } finally {
       setLoading(false);
     }
   }, []);
 
-  async function handleLoadMore() {
-    const cursor = nextCursor;
-    if (!cursor || loading || loadingMore) return;
-    setLoadingMore(true);
-    setLoadMoreError('');
+  async function handleLoadMoreSection(section) {
+    const cursor = section?.nextCursor;
+    if (!cursor || loadingSection || loading) return;
+    const sectionId = section.id;
+    setLoadingSection(sectionId);
+    setSectionErrors(previous => ({ ...previous, [sectionId]: '' }));
     try {
       const params = new URLSearchParams({ cursor });
-      const data = await api(`/recommendations?${params.toString()}`);
-      const incoming = Array.isArray(data?.sections) ? data.sections : [];
-      setSections(previous => {
-        const ids = new Set(previous.map(section => section.id));
-        const titles = new Set(previous.map(section => String(section.title || '').toLocaleLowerCase('vi')));
-        const addition = incoming.filter(section => !ids.has(section.id)
-          && !titles.has(String(section.title || '').toLocaleLowerCase('vi')));
-        return [...previous, ...addition];
-      });
-      setNextCursor(typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null);
-      setCache(data?.cache || '');
-      setElapsedMs(data?.elapsedMs ?? null);
+      const data = await api(`/recommendations/more?${params.toString()}`);
+      const incoming = Array.isArray(data?.items) ? data.items : [];
+      setSections(previous => previous.map(current => {
+        if (current.id !== sectionId) return current;
+        const existing = Array.isArray(current.items) ? current.items : [];
+        const seen = new Set(existing.map(item => item?.id).filter(Boolean));
+        const merged = [...existing];
+        for (const item of incoming) {
+          if (item?.id) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+          }
+          merged.push(item);
+        }
+        return {
+          ...current,
+          items: merged,
+          nextCursor: typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null
+        };
+      }));
     } catch (err) {
-      setLoadMoreError(err?.message || 'Không tải thêm được đề xuất.');
+      setSectionErrors(previous => ({ ...previous, [sectionId]: err?.message || 'Không tải thêm được đề xuất.' }));
     } finally {
-      setLoadingMore(false);
+      setLoadingSection('');
     }
   }
 
@@ -384,28 +391,27 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
                 />
               ))}
             </div>
+            {(section.nextCursor || sectionErrors[section.id]) && (
+              <div className="rec-section-more">
+                {sectionErrors[section.id] && (
+                  <span className="rec-more-error" role="alert">{sectionErrors[section.id]}</span>
+                )}
+                {section.nextCursor && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-small rec-more-btn"
+                    onClick={() => handleLoadMoreSection(section)}
+                    disabled={loadingSection === section.id || Boolean(loading)}
+                  >
+                    {loadingSection === section.id ? <span className="spinner" /> : <IconPlus size={15} />}
+                    {loadingSection === section.id ? 'Đang tải thêm…' : 'Xem thêm'}
+                  </button>
+                )}
+              </div>
+            )}
           </section>
         );
       })}
-
-      {!loading && !error && sections.length > 0 && (
-        <div className="rec-more">
-          {loadMoreError && <span className="rec-more-error" role="alert">{loadMoreError}</span>}
-          {nextCursor ? (
-            <button
-              type="button"
-              className="btn btn-secondary rec-more-btn"
-              onClick={handleLoadMore}
-              disabled={loadingMore}
-            >
-              {loadingMore ? <span className="spinner" /> : <IconPlus size={16} />}
-              {loadingMore ? 'Đang tải thêm đề xuất…' : 'Xem thêm đề xuất'}
-            </button>
-          ) : (
-            <span className="rec-end-note">Đã hiển thị toàn bộ đề xuất.</span>
-          )}
-        </div>
-      )}
 
       {authOpen && auth?.pending?.userCode && (
         <YoutubeAuthModal

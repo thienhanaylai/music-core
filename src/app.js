@@ -137,6 +137,24 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
     const personalized = result.sections.some(section => section.source === 'personal');
     return { ...result, personalized, elapsedMs };
   });
+  app.get('/api/v1/recommendations/more', {
+    schema: {
+      querystring: {
+        type: 'object',
+        required: ['cursor'],
+        properties: {
+          cursor: { type: 'string', pattern: '^[A-Za-z0-9_-]{8,128}$' }
+        },
+        additionalProperties: false
+      }
+    }
+  }, async (request, reply) => {
+    const start = performance.now();
+    const result = await search.moreRecommendations(request.query.cursor);
+    const elapsedMs = Number((performance.now() - start).toFixed(3));
+    reply.header('Server-Timing', `recommendations-more;dur=${elapsedMs}`);
+    return { ...result, elapsedMs };
+  });
 
   app.get('/api/v1/metrics', async () => ({
     search: search.metrics(),

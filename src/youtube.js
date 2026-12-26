@@ -7,12 +7,12 @@ const videoIdPattern = /^[A-Za-z0-9_-]{11}$/;
 const textOf = value => typeof value === 'string' ? value : value?.text ?? value?.toString?.() ?? '';
 
 export const INTEREST_TOPICS = [
-  { id: 'lofi', title: 'Lofi chill', query: 'lofi chill', secondaryQuery: 'lofi chill mix', description: 'Nhạc lofi thư giãn, tập trung & ngủ ngon' },
-  { id: 'taynguyensound', title: 'Tây Nguyên Sound', query: 'Tây Nguyên Sound', secondaryQuery: 'TaynguyenSound', description: 'Chất nhạc đường phố Tây Nguyên Sound' },
-  { id: 'bancotaima', title: 'Bạn Có Tài Mà', query: 'Bạn Có Tài Mà', secondaryQuery: 'Bạn Có Tài Mà BCTM', description: 'BCTM và những bản hit quen tai' },
-  { id: 'theweeknd', title: 'The Weeknd', query: 'The Weeknd', secondaryQuery: 'The Weeknd hits', description: 'Những bản hit của The Weeknd' },
-  { id: 'usuk', title: 'US-UK', query: 'US UK hits', secondaryQuery: 'US UK hits playlist', description: 'Nhạc Âu Mỹ thịnh hành' },
-  { id: 'tiktok', title: 'TikTok', query: 'TikTok viral songs', secondaryQuery: 'nhạc TikTok', description: 'Nhạc viral TikTok đang hot' }
+  { id: 'lofi', title: 'Lofi chill', query: 'lofi chill', secondaryQuery: 'lofi chill mix', moreQueries: ['lofi beats to relax', 'lofi hip hop mix', 'lofi học bài', 'lofi ngủ ngon'], description: 'Nhạc lofi thư giãn, tập trung & ngủ ngon' },
+  { id: 'taynguyensound', title: 'Tây Nguyên Sound', query: 'Tây Nguyên Sound', secondaryQuery: 'TaynguyenSound', moreQueries: ['TaynguyenSound mix', 'Tây Nguyên Sound 2025', 'Tây Nguyên Sound buồn', 'Tây Nguyên Sound rap'], description: 'Chất nhạc đường phố Tây Nguyên Sound' },
+  { id: 'bancotaima', title: 'Bạn Có Tài Mà', query: 'Bạn Có Tài Mà', secondaryQuery: 'Bạn Có Tài Mà BCTM', moreQueries: ['Bạn Có Tài Mà rap', 'BCTM official', 'Dick Bạn Có Tài Mà', 'Bạn Có Tài Mà hay nhất'], description: 'BCTM và những bản hit quen tai' },
+  { id: 'theweeknd', title: 'The Weeknd', query: 'The Weeknd', secondaryQuery: 'The Weeknd hits', moreQueries: ['The Weeknd songs', 'The Weeknd playlist', 'The Weeknd official audio', 'The Weeknd remix'], description: 'Những bản hit của The Weeknd' },
+  { id: 'usuk', title: 'US-UK', query: 'US UK hits', secondaryQuery: 'US UK hits playlist', moreQueries: ['billboard hot 100', 'nhạc US UK hay nhất', 'English songs hits', 'US UK pop hits'], description: 'Nhạc Âu Mỹ thịnh hành' },
+  { id: 'tiktok', title: 'TikTok', query: 'TikTok viral songs', secondaryQuery: 'nhạc TikTok', moreQueries: ['nhạc TikTok', 'TikTok trending', 'nhạc nền TikTok viral', 'TikTok 2026'], description: 'Nhạc viral TikTok đang hot' }
 ];
 
 const EXTRA_RECOMMENDATION_PAGES = {
@@ -485,6 +485,36 @@ export class YoutubeMetadataProvider {
     this.htmlSearchCache = new Map();
     this.topicHtmlCache = new Map();
     this.searchSessions = new Map();
+    this.recommendationCursors = new Map();
+  }
+
+  _pruneRecommendationCursors() {
+    const now = Date.now();
+    for (const [token, session] of this.recommendationCursors) {
+      if (session.expires <= now) this.recommendationCursors.delete(token);
+    }
+    while (this.recommendationCursors.size > 800) {
+      this.recommendationCursors.delete(this.recommendationCursors.keys().next().value);
+    }
+  }
+
+  _createRecommendationCursor(state) {
+    this._pruneRecommendationCursors();
+    const token = randomUUID();
+    this.recommendationCursors.set(token, { ...state, expires: Date.now() + 30 * 60 * 1000 });
+    return token;
+  }
+
+  _fallbackQueriesFor(title, source = '') {
+    const key = String(title || '').toLocaleLowerCase('vi');
+    if (key.includes('thịnh hành')) return ['nhạc thịnh hành 2026', 'top hits 2026', 'nhạc hot nhất hiện nay', 'trending music 2026'];
+    if (key.includes('video nhạc mới')) return ['music video mới 2026', 'official music video 2026', 'nhạc mới ra mắt', 'new music video 2026'];
+    if (key.includes('tuyển tập')) return ['tuyển tập nhạc hay', 'playlist nhạc hay', 'nhạc tổng hợp hay nhất', 'best music playlist'];
+    if (key.includes('đã xem gần đây')) return ['nhạc hay đã nghe', 'nhạc Việt hay nhất', 'nhạc chill hay', 'nhạc US UK hay'];
+    if (key.includes('kênh đã đăng ký')) return ['nhạc mới official', 'music video official', 'nhạc Việt official', 'official audio'];
+    if (key.includes('short')) return ['shorts nhạc hay', 'nhạc ngắn hay', 'clip nhạc hot'];
+    const label = title || source || 'nhạc hay';
+    return [`${label} nhạc hay`, `${label} music`, `${label} mix`];
   }
 
   _pruneSearchSessions() {
@@ -834,7 +864,7 @@ export class YoutubeMetadataProvider {
           break;
         }
       }
-      return { title: job.title, items: normalizeTvItems(rawItems, limitPerSection) };
+      return { title: job.title, items: normalizeTvItems(rawItems, limitPerSection), nextContinuation: token };
     }));
 
     const sections = [];
@@ -844,11 +874,35 @@ export class YoutubeMetadataProvider {
       const titleKey = section.title.toLocaleLowerCase('vi');
       if (seenTitles.has(titleKey)) continue;
       seenTitles.add(titleKey);
+      const seenIds = new Set(section.items.map(item => item.id));
+      let nextCursor = null;
+      if (section.nextContinuation) {
+        nextCursor = this._createRecommendationCursor({
+          type: 'tv',
+          nextContinuation: section.nextContinuation,
+          seenIds,
+          limit: limitPerSection,
+          pageSize: 20
+        });
+      } else {
+        const queries = this._fallbackQueriesFor(section.title, 'personal');
+        if (queries.length > 0) {
+          nextCursor = this._createRecommendationCursor({
+            type: 'queries',
+            queries,
+            queryIndex: 0,
+            seenIds,
+            limit: limitPerSection,
+            pageSize: 20
+          });
+        }
+      }
       sections.push({
         id: `personal-${sections.length + 1}`,
         title: section.title,
         source: 'personal',
-        items: section.items
+        items: section.items,
+        ...(nextCursor ? { nextCursor } : {})
       });
     }
     return sections;
@@ -946,6 +1000,87 @@ export class YoutubeMetadataProvider {
     }
   }
 
+  async _moreFromTv(session) {
+    const yt = await this.client();
+    if (!yt?.session?.logged_in) {
+      throw new AppError(502, 'YOUTUBE_AUTH_REQUIRED', 'Phiên Gmail cần được kết nối lại để tải thêm mục cá nhân hoá.');
+    }
+    const rawItems = [];
+    let token = session.nextContinuation;
+    let rounds = 0;
+    while (token && rounds < 2 && rawItems.length < session.limit * 2) {
+      const response = await yt.actions.execute('/browse', { continuation: token, client: 'TV' });
+      if (!response?.success) break;
+      const parsed = parseTvContinuation(response.data);
+      if (parsed.rawItems.length === 0) { token = null; break; }
+      rawItems.push(...parsed.rawItems);
+      token = parsed.nextContinuation;
+      rounds++;
+    }
+    const seenIds = new Set(session.seenIds);
+    const items = [];
+    for (const item of normalizeTvItems(rawItems, session.limit)) {
+      if (seenIds.has(item.id)) continue;
+      seenIds.add(item.id);
+      items.push(item);
+      if (items.length >= session.pageSize) break;
+    }
+    const nextCursor = token
+      ? this._createRecommendationCursor({ ...session, seenIds, nextContinuation: token })
+      : null;
+    return { items, nextCursor };
+  }
+
+  async _moreFromQueries(session) {
+    const seenIds = new Set(session.seenIds);
+    const items = [];
+    let queryIndex = session.queryIndex;
+    let lastError = null;
+    while (queryIndex < session.queries.length && items.length < session.pageSize) {
+      const query = session.queries[queryIndex++];
+      let found = [];
+      try {
+        found = await this._htmlSearch(query, Math.max(session.limit, 25));
+      } catch (error) {
+        lastError = error;
+        console.warn(`[youtube] section more query failed (${query}): ${describeError(error)}`);
+        continue;
+      }
+      for (const item of found) {
+        if (seenIds.has(item.id)) continue;
+        seenIds.add(item.id);
+        items.push(item);
+        if (items.length >= session.pageSize) break;
+      }
+    }
+    if (items.length === 0 && lastError) {
+      if (isTimeoutError(lastError)) {
+        throw new AppError(504, 'YOUTUBE_TIMEOUT', 'Tải thêm đề xuất bị quá thời gian.');
+      }
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải thêm được đề xuất.');
+    }
+    const nextCursor = queryIndex < session.queries.length
+      ? this._createRecommendationCursor({ ...session, seenIds, queryIndex })
+      : null;
+    return { items, nextCursor };
+  }
+
+  async moreRecommendations(cursor) {
+    const session = this.recommendationCursors.get(cursor);
+    if (!session || session.expires <= Date.now()) {
+      if (session) this.recommendationCursors.delete(cursor);
+      throw new AppError(400, 'BAD_CURSOR', 'Phiên xem thêm đã hết hạn. Hãy tải lại đề xuất.');
+    }
+    try {
+      if (session.type === 'tv') return await this._moreFromTv(session);
+      return await this._moreFromQueries(session);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      console.warn('[youtube] more recommendations failed:', describeError(error));
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải thêm được đề xuất.');
+    }
+  }
+
   async _extraRecommendations(cursor, limitPerSection) {
     const page = EXTRA_RECOMMENDATION_PAGES[cursor];
     if (!page) throw new AppError(400, 'BAD_CURSOR', 'Trang đề xuất không hợp lệ hoặc đã hết.');
@@ -961,13 +1096,21 @@ export class YoutubeMetadataProvider {
     const sections = [];
     for (const { topic, items } of results) {
       if (items.length === 0) continue;
+      const seenIds = new Set(items.map(item => item.id));
+      const queries = Array.isArray(topic.moreQueries) && topic.moreQueries.length > 0
+        ? topic.moreQueries
+        : [`${topic.query} mix`, `${topic.query} songs`, `${topic.query} playlist`];
+      const nextCursor = queries.length > 0
+        ? this._createRecommendationCursor({ type: 'queries', queries, queryIndex: 0, seenIds, limit: limitPerSection, pageSize: 20 })
+        : null;
       sections.push({
         id: `interest-${topic.id}`,
         title: topic.title,
         source: 'interest',
         description: topic.description,
         query: topic.query,
-        items
+        items,
+        ...(nextCursor ? { nextCursor } : {})
       });
     }
     return { sections, nextCursor: page.nextCursor || null };
@@ -987,11 +1130,17 @@ export class YoutubeMetadataProvider {
         const key = title.toLocaleLowerCase('vi');
         if (seenTitles.has(key)) continue;
         seenTitles.add(key);
+        const seenIds = new Set(items.map(item => item.id));
+        const queries = this._fallbackQueriesFor(title, source);
+        const nextCursor = queries.length > 0
+          ? this._createRecommendationCursor({ type: 'queries', queries, queryIndex: 0, seenIds, limit: limitPerSection, pageSize: 20 })
+          : null;
         buckets[source].push({
           id: `${source}-${buckets[source].length + 1}`,
           title: title.slice(0, 120),
           source,
-          items
+          items,
+          ...(nextCursor ? { nextCursor } : {})
         });
       }
     };
@@ -1050,13 +1199,21 @@ export class YoutubeMetadataProvider {
       const key = topic.title.toLocaleLowerCase('vi');
       if (seenTitles.has(key)) continue;
       seenTitles.add(key);
+      const seenIds = new Set(items.map(item => item.id));
+      const queries = Array.isArray(topic.moreQueries) && topic.moreQueries.length > 0
+        ? topic.moreQueries
+        : [`${topic.query} mix`, `${topic.query} songs`, `${topic.query} playlist`];
+      const nextCursor = queries.length > 0
+        ? this._createRecommendationCursor({ type: 'queries', queries, queryIndex: 0, seenIds, limit: limitPerSection, pageSize: 20 })
+        : null;
       buckets.interest.push({
         id: `interest-${topic.id}`,
         title: topic.title,
         source: 'interest',
         description: topic.description,
         query: topic.query,
-        items
+        items,
+        ...(nextCursor ? { nextCursor } : {})
       });
     }
 

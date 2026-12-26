@@ -137,6 +137,26 @@ export class SearchService {
     this.inflight.set(key, pending);
     return { ...(await pending), cache: 'MISS' };
   }
+  async moreRecommendations(cursor) {
+    if (typeof this.provider.moreRecommendations !== 'function') {
+      throw new AppError(501, 'RECOMMENDATIONS_MORE_UNSUPPORTED', 'Tải thêm đề xuất không được hỗ trợ.');
+    }
+    if (typeof cursor !== 'string' || !cursor.trim()) {
+      throw new AppError(400, 'BAD_CURSOR', 'Thiếu mã phiên xem thêm.');
+    }
+    try {
+      const result = await this.provider.moreRecommendations(cursor.trim());
+      if (!result || !Array.isArray(result.items)) throw new Error('Invalid provider response');
+      return {
+        items: result.items,
+        nextCursor: typeof result.nextCursor === 'string' && result.nextCursor ? result.nextCursor : null
+      };
+    } catch (error) {
+      this.stats.errors++;
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải thêm được đề xuất.');
+    }
+  }
   authStatus() {
     if (typeof this.provider.authStatus === 'function') return this.provider.authStatus();
     return { connected: false, pending: null, error: null };

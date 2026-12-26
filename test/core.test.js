@@ -177,6 +177,10 @@ test('provider uses anonymous session for search, suggest and feeds when Gmail s
   const extra = await provider.recommendations(25, 'more-1');
   assert.equal(extra.sections.length, 6);
   assert.equal(extra.nextCursor, 'more-2');
+  assert.equal(typeof extra.sections[0].nextCursor, 'string');
+  provider._htmlSearch = async () => [];
+  const more = await provider.moreRecommendations(extra.sections[0].nextCursor);
+  assert.ok(Array.isArray(more.items));
   assert.equal(clientCalled, false);
 });
 
