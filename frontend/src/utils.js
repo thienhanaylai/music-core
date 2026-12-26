@@ -1,0 +1,42 @@
+export function formatClock(totalSeconds) {
+  if (!Number.isFinite(totalSeconds) || totalSeconds < 0) return '0:00';
+  const seconds = Math.floor(totalSeconds);
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+export function formatMs(ms) {
+  return Number.isFinite(ms) ? formatClock(ms / 1000) : '0:00';
+}
+
+export function trackTitle(track) {
+  return track?.name || 'Không rõ tên bài';
+}
+
+export function trackArtists(track) {
+  if (!track) return 'Không rõ nghệ sĩ';
+  if (Array.isArray(track.artists) && track.artists.length) {
+    return track.artists.map(a => a?.name || String(a)).filter(Boolean).join(', ');
+  }
+  return 'Không rõ nghệ sĩ';
+}
+
+export function trackDurationMs(track) {
+  if (!track) return 0;
+  if (Number.isFinite(track.length)) return track.length;
+  if (Number.isFinite(track.durationSeconds)) return track.durationSeconds * 1000;
+  return 0;
+}
+
+export function debounce(fn, delay = 300) {
+  let timer = null;
+  const wrapped = (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), delay);
+  };
+  wrapped.cancel = () => clearTimeout(timer);
+  return wrapped;
+}

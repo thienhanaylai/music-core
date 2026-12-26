@@ -1,0 +1,129 @@
+import { useEffect, useState } from 'react';
+import { formatClock, formatMs, trackArtists, trackTitle, trackDurationMs } from '../utils';
+import {
+  IconPlay, IconPause, IconStop, IconNext, IconPrev, IconVolume, IconMute, IconMusic, IconDisc
+} from '../icons';
+
+export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev, onSeek, onVolume }) {
+  const track = player?.track || null;
+  const state = player?.state || 'stopped';
+  const durationMs = trackDurationMs(track);
+  const positionMs = Number.isFinite(player?.positionMs) ? player.positionMs : 0;
+
+  const [seekValue, setSeekValue] = useState(0);
+  const [seeking, setSeeking] = useState(false);
+  const [volume, setVolume] = useState(Number.isFinite(player?.volume) ? player.volume : 0);
+
+  useEffect(() => {
+    if (!seeking) setSeekValue(Math.min(Math.max(positionMs, 0), durationMs || 0));
+  }, [positionMs, durationMs, seeking]);
+
+  useEffect(() => {
+    if (Number.isFinite(player?.volume)) setVolume(player.volume);
+  }, [player?.volume]);
+
+  const disabledSeek = !track || state === 'stopped' || durationMs <= 0;
+  const progressPct = durationMs > 0 ? Math.min(100, Math.max(0, (seekValue / durationMs) * 100)) : 0;
+  const volumePct = Math.min(100, Math.max(0, volume));
+  const stateLabel = state === 'playing' ? 'Đang phát' : state === 'paused' ? 'Tạm dừng' : 'Đã dừng';
+
+  function commitSeek() {
+    setSeeking(false);
+    if (disabledSeek) return;
+    const value = Math.round(seekValue);
+    onSeek(value);
+  }
+
+  return (
+    <footer className="player-bar" aria-label="Trình phát nhạc">
+      <div className="player-track">
+        <div className={`player-art ${state === 'playing' ? 'is-playing' : ''}`} aria-hidden="true">
+          {track ? <IconDisc size={30} /> : <IconMusic size={26} />}
+        </div>
+        <div className="player-track-info">
+          <div className="player-track-title" title={trackTitle(track)}>{track ? trackTitle(track) : 'Chưa phát bài nào'}</div>
+          <div className="player-track-sub" title={trackArtists(track)}>
+            {track ? trackArtists(track) : 'Chọn một bài trong Thư viện local để bắt đầu'}
+          </div>
+        </div>
+        <span className={`state-pill state-pill--${state}`}>{stateLabel}</span>
+      </div>
+
+      <div className="player-center">
+        <div className="player-controls">
+          <button type="button" className="control-button" onClick={onPrev} aria-label="Bài trước" title="Bài trước">
+            <IconPrev size={18} />
+          </button>
+          <button
+            type="button"
+            className="control-button control-button--play"
+            onClick={onPlayPause}
+            aria-label={state === 'playing' ? 'Tạm dừng' : 'Phát'}
+            title={state === 'playing' ? 'Tạm dừng' : 'Phát'}
+          >
+            {state === 'playing' ? <IconPause size={20} /> : <IconPlay size={20} />}
+          </button>
+          <button type="button" className="control-button" onClick={onStop} aria-label="Dừng" title="Dừng" disabled={state === 'stopped'}>
+            <IconStop size={17} />
+          </button>
+          <button type="button" className="control-button" onClick={onNext} aria-label="Bài tiếp theo" title="Bài tiếp theo">
+            <IconNext size={18} />
+          </button>
+        </div>
+        <div className="player-progress">
+          <span className="time-label">{formatClock(seekValue / 1000)}</span>
+          <input
+            type="range"
+            className="range range--progress"
+            min="0"
+            max={durationMs || 0}
+            step="1000"
+            value={disabledSeek ? 0 : seekValue}
+            disabled={disabledSeek}
+            aria-label="Tiến độ bài hát"
+            style={{ '--pct': `${progressPct}%` }}
+            onPointerDown={() => setSeeking(true)}
+            onPointerUp={commitSeek}
+            onTouchStart={() => setSeeking(true)}
+            onTouchEnd={commitSeek}
+            onKeyUp={commitSeek}
+            onBlur={() => { if (seeking) commitSeek(); }}
+            onChange={event => {
+              setSeeking(true);
+              setSeekValue(Number(event.target.value));
+            }}
+          />
+          <span className="time-label time-label--right">{formatMs(durationMs)}</span>
+        </div>
+      </div>
+
+      <div className="player-volume">
+        <button
+          type="button"
+          className="icon-button volume-icon"
+          onClick={() => onVolume(volume > 0 ? 0 : 60)}
+          aria-label={volume > 0 ? 'Tắt tiếng' : 'Bật tiếng'}
+          title={volume > 0 ? 'Tắt tiếng' : 'Bật tiếng'}
+        >
+          {volume > 0 ? <IconVolume size={20} /> : <IconMute size={20} />}
+        </button>
+        <input
+          type="range"
+          className="range range--volume"
+          min="0"
+          max="100"
+          step="1"
+          value={volume}
+          aria-label="Âm lượng"
+          style={{ '--pct': `${volumePct}%` }}
+          onChange={event => {
+            const next = Number(event.target.value);
+            setVolume(next);
+            onVolume(next);
+          }}
+        />
+        <span className="volume-value">{volume}</span>
+      </div>
+    </footer>
+  );
+}

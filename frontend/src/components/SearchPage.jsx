@@ -1,0 +1,305 @@
+import { useEffect, useRef, useState } from 'react';
+import { api } from '../api';
+import { formatClock } from '../utils';
+import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark } from '../icons';
+
+const QUICK_SEARCHES = ['lofi chill', 'nhạc acoustic', 'Sơn Tùng M-TP', 'bolero hay', 'piano instrumental'];
+
+function YoutubeCover({ item }) {
+  const [broken, setBroken] = useState(false);
+  if (!item.thumbnail || broken) {
+    return (
+      <div className="cover cover--placeholder" aria-hidden="true">
+        <IconMusic size={24} />
+      </div>
+    );
+  }
+  return (
+    <div className="cover">
+      <img
+        src={item.thumbnail}
+        alt=""
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        onError={() => setBroken(true)}
+      />
+    </div>
+  );
+}
+
+export default function SearchPage({ notify }) {
+  const [query, setQuery] = useState('');
+  const [suggestions, setSuggestions] = useState([]);
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [items, setItems] = useState([]);
+  const [searchedQuery, setSearchedQuery] = useState('');
+  const [cache, setCache] = useState('');
+  const [elapsedMs, setElapsedMs] = useState(null);
+  const searchAbortRef = useRef(null);
+  const suggestAbortRef = useRef(null);
+  const suggestTimerRef = useRef(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => () => {
+    searchAbortRef.current?.abort();
+    suggestAbortRef.current?.abort();
+    clearTimeout(suggestTimerRef.current);
+  }, []);
+
+  async function runSearch(raw) {
+    const term = raw.trim();
+    if (term.length < 2) {
+      setError('Nhập ít nhất 2 ký tự để tìm kiếm.');
+      return;
+    }
+    searchAbortRef.current?.abort();
+    suggestAbortRef.current?.abort();
+    clearTimeout(suggestTimerRef.current);
+    setShowSuggestions(false);
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    setLoading(true);
+    setError('');
+    try {
+      const params = new URLSearchParams({ q: term, limit: '15' });
+      const data = await api(`/search?${params.toString()}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      setItems(Array.isArray(data?.items) ? data.items : []);
+      setCache(data?.cache || '');
+      setElapsedMs(data?.elapsedMs ?? null);
+      setSearchedQuery(term);
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      setItems([]);
+      setSearchedQuery(term);
+      setError(err?.message || 'Không thể tìm kiếm lúc này.');
+    } finally {
+      if (!controller.signal.aborted) setLoading(false);
+    }
+  }
+
+  function handleInputChange(value) {
+    setQuery(value);
+    setError('');
+    clearTimeout(suggestTimerRef.current);
+    suggestAbortRef.current?.abort();
+    const term = value.trim();
+    if (term.length < 2) {
+      setSuggestions([]);
+      setShowSuggestions(false);
+      return;
+    }
+    suggestTimerRef.current = setTimeout(async () => {
+      const controller = new AbortController();
+      suggestAbortRef.current = controller;
+      try {
+        const params = new URLSearchParams({ q: term, limit: '8' });
+        const data = await api(`/suggest?${params.toString()}`, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const list = Array.isArray(data?.items) ? data.items : [];
+        setSuggestions(list);
+        setShowSuggestions(list.length > 0);
+      } catch (err) {
+        if (err?.name !== 'AbortError') {
+          setSuggestions([]);
+          setShowSuggestions(false);
+        }
+      }
+    }, 300);
+  }
+
+  function handleSubmit(event) {
+    event.preventDefault();
+    runSearch(query);
+  }
+
+  function chooseSuggestion(value) {
+    setQuery(value);
+    setShowSuggestions(false);
+    runSearch(value);
+  }
+
+  function clearSearch() {
+    searchAbortRef.current?.abort();
+    setQuery('');
+    setItems([]);
+    setSearchedQuery('');
+    setError('');
+    setCache('');
+    setElapsedMs(null);
+    setShowSuggestions(false);
+    setSuggestions([]);
+    inputRef.current?.focus();
+  }
+
+  async function copyLink(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      notify('Đã sao chép link YouTube.', 'success');
+    } catch {
+      notify('Không thể sao chép link.', 'error');
+    }
+  }
+
+  const hasSearched = Boolean(searchedQuery);
+
+  return (
+    <div className="view-stack">
+      <section className="page-hero">
+        <div className="eyebrow"><IconYoutube size={16} /> YouTube Music metadata</div>
+        <h1>Tìm nhạc trên YouTube Music</h1>
+        <p className="page-subtitle">
+          Tìm bài hát, nghệ sĩ và album nhanh chóng. Kết quả là metadata &amp; link mở trình phát
+          chính thức của YouTube.
+        </p>
+        <form className="search-form" onSubmit={handleSubmit} role="search">
+          <div className="search-field">
+            <IconSearch size={20} className="search-field-icon" />
+            <input
+              ref={inputRef}
+              type="search"
+              value={query}
+              onChange={event => handleInputChange(event.target.value)}
+              onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+              onBlur={() => setTimeout(() => setShowSuggestions(false), 120)}
+              placeholder="Nhập tên bài hát, nghệ sĩ, album…"
+              aria-label="Tìm nhạc trên YouTube Music"
+              autoComplete="off"
+              spellCheck="false"
+            />
+            {query && (
+              <button type="button" className="icon-button clear-input" onClick={clearSearch} aria-label="Xoá tìm kiếm">
+                <IconClose size={17} />
+              </button>
+            )}
+            {showSuggestions && (
+              <ul className="suggestions" role="listbox" aria-label="Gợi ý tìm kiếm">
+                {suggestions.map(suggestion => (
+                  <li key={suggestion}>
+                    <button
+                      type="button"
+                      role="option"
+                      aria-selected="false"
+                      onMouseDown={event => event.preventDefault()}
+                      onClick={() => chooseSuggestion(suggestion)}
+                    >
+                      <IconSearch size={15} />
+                      <span>{suggestion}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
+            {loading ? <span className="spinner spinner--dark" /> : <IconSearch size={18} />}
+            {loading ? 'Đang tìm…' : 'Tìm kiếm'}
+          </button>
+        </form>
+        <div className="quick-searches">
+          <span className="quick-label"><IconSpark size={14} /> Gợi ý nhanh</span>
+          {QUICK_SEARCHES.map(term => (
+            <button
+              key={term}
+              type="button"
+              className="chip"
+              onClick={() => { setQuery(term); runSearch(term); }}
+            >
+              {term}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      {error && <div className="callout callout--error" role="alert">{error}</div>}
+
+      {loading && (
+        <div className="result-list" aria-busy="true" aria-label="Đang tải kết quả">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div className="result-row skeleton-row" key={index}>
+              <div className="cover skeleton" />
+              <div className="result-info">
+                <div className="skeleton skeleton-line skeleton-line--long" />
+                <div className="skeleton skeleton-line skeleton-line--short" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!loading && hasSearched && !error && (
+        <div className="result-header">
+          <div>
+            <h2>Kết quả cho “{searchedQuery}”</h2>
+            <p>{items.length} bài hát / video · ưu tiên metadata bài hát</p>
+          </div>
+          <div className="result-badges">
+            {cache && <span className={`badge ${cache === 'HIT' ? 'badge--success' : 'badge--muted'}`}>Cache {cache}</span>}
+            {Number.isFinite(elapsedMs) && <span className="badge badge--muted">{Math.round(elapsedMs)} ms</span>}
+          </div>
+        </div>
+      )}
+
+      {!loading && hasSearched && items.length > 0 && (
+        <div className="result-list">
+          {items.map((item, index) => (
+            <article className="result-row" key={item.id || `${item.url}-${index}`}>
+              <YoutubeCover item={item} />
+              <div className="result-info">
+                <h3 title={item.title}>{item.title}</h3>
+                <p className="result-artists">{item.artists?.length ? item.artists.join(', ') : 'Không rõ nghệ sĩ'}</p>
+                <div className="result-meta">
+                  {item.album && <span className="meta-chip" title={item.album}>{item.album}</span>}
+                  {Number.isFinite(item.durationSeconds) && (
+                    <span className="meta-duration">{formatClock(item.durationSeconds)}</span>
+                  )}
+                  <span className="source-pill source-pill--youtube">YouTube</span>
+                </div>
+              </div>
+              <div className="result-actions">
+                <a className="btn btn-primary" href={item.url} target="_blank" rel="noopener noreferrer">
+                  <IconExternal size={17} /> Mở YouTube
+                </a>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon-only"
+                  onClick={() => copyLink(item.url)}
+                  title="Sao chép link"
+                  aria-label={`Sao chép link ${item.title}`}
+                >
+                  <IconCopy size={17} />
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && !hasSearched && (
+        <section className="empty-state">
+          <div className="empty-art"><IconMusic size={34} /></div>
+          <h2>Bắt đầu tìm nhạc</h2>
+          <p>Nhập tên bài hát hoặc nghệ sĩ ở ô tìm kiếm phía trên. Kết quả YouTube Music sẽ hiển thị dạng danh sách gọn, dễ chọn.</p>
+        </section>
+      )}
+
+      {!loading && hasSearched && items.length === 0 && !error && (
+        <section className="empty-state">
+          <div className="empty-art"><IconSearch size={30} /></div>
+          <h2>Không tìm thấy kết quả</h2>
+          <p>Thử từ khoá khác, ngắn hơn hoặc kiểm tra lại chính tả.</p>
+        </section>
+      )}
+
+      <div className="callout callout--info">
+        <IconYoutube size={18} />
+        <span>
+          API này chỉ cung cấp <strong>metadata</strong> YouTube Music. Bấm <strong>Mở YouTube</strong> để phát
+          bằng trình phát chính thức; nhạc phát trực tiếp ra loa server nằm ở tab <strong>Thư viện local</strong>.
+        </span>
+      </div>
+    </div>
+  );
+}
