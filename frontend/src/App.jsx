@@ -6,6 +6,7 @@ import LocalLibrary from './components/LocalLibrary.jsx';
 import QueuePanel from './components/QueuePanel.jsx';
 import PlayerBar from './components/PlayerBar.jsx';
 import InstallHelp from './components/InstallHelp.jsx';
+import HeaderSearch from './components/HeaderSearch.jsx';
 import {
   IconLogo, IconYoutube, IconDisc, IconQueue, IconHeadphones, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
@@ -21,6 +22,7 @@ function getInitialView() {
 
 export default function App() {
   const [view, setView] = useState(getInitialView);
+  const [searchRequest, setSearchRequest] = useState({ term: '', id: 0 });
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [isStandalone, setIsStandalone] = useState(() =>
@@ -68,6 +70,11 @@ export default function App() {
       if (media?.removeEventListener) media.removeEventListener('change', onDisplayMode);
     };
   }, [notify]);
+
+  const handleHeaderSearch = useCallback(term => {
+    setSearchRequest(prev => ({ term, id: prev.id + 1 }));
+    setView('search');
+  }, []);
 
   const handleInstallClick = useCallback(async () => {
     if (!installPrompt) {
@@ -296,6 +303,7 @@ export default function App() {
             <span>Tìm kiếm YouTube &amp; phát nhạc qua loa server</span>
           </div>
         </div>
+        <HeaderSearch onSearch={handleHeaderSearch} />
         <div className="topbar-right">
           <span className={`status-pill status-pill--${mopidy.status}`} title={mopidy.status === 'online' ? 'Kết nối Mopidy thành công' : 'Không kết nối được Mopidy'}>
             <i className="status-dot" />
@@ -390,7 +398,7 @@ export default function App() {
 
         <main className="main-content">
           {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
-          {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
+          {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} />}
           {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
           {view === 'queue' && (
             <div className="mobile-queue-view">

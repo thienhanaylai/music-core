@@ -94,7 +94,8 @@ Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP
 2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập (kết hợp gợi ý YouTube + từ khoá gu nhạc: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok); chip **Gu nhạc của bạn** tìm nhanh; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Mở YouTube** (trình phát chính thức).
 3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
 4. Panel **Hàng đợi** bên phải (trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
-5. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
+5. **Thanh tìm kiếm nhanh trên header** (mọi tab): gõ từ khoá hoặc focus để xem gợi ý nhanh theo gu nhạc + gợi ý YouTube; chọn/Enter sẽ chuyển sang tab Khám phá và tìm ngay.
+6. Thanh phát dưới cùng: play/pause/dừng/bài trước/bài sau, tua, âm lượng, trạng thái realtime.
 
 **Đề xuất & Gmail:** tab **Đề xuất** luôn có nguồn công khai của YouTube Music (explore/home feed theo khu vực `YOUTUBE_REGION`/`YOUTUBE_LANG`, cache `RECOMMEND_CACHE_TTL_MS`). Khi bấm **Kết nối Gmail**, API dùng luồng **Google OAuth device-code** của YouTube (mã tại `google.com/device`, không cần tạo Google Cloud project hay HTTPS redirect); sau khi đăng nhập, `getHomeFeed()` trả về đề xuất cá nhân hoá. Token OAuth được lưu server-side trong volume Docker `api-data` (`YOUTUBE_AUTH_FILE=/data/youtube-auth.json`, `chmod 600`), không gửi xuống trình duyệt; **Ngắt kết nối** sẽ xoá token và quay về đề xuất công khai. Đây là luồng không chính thức của YouTube TV/YouTube.js và có thể bị Google thay đổi hoặc giới hạn tài khoản; dùng có trách nhiệm.
 

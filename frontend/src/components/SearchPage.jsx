@@ -26,7 +26,7 @@ function YoutubeCover({ item }) {
   );
 }
 
-export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
+export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequest }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -79,6 +79,14 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
       if (!controller.signal.aborted) setLoading(false);
     }
   }
+
+  useEffect(() => {
+    if (searchRequest?.term) {
+      setQuery(searchRequest.term);
+      runSearch(searchRequest.term);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchRequest?.id]);
 
   function handleInputChange(value) {
     setQuery(value);
