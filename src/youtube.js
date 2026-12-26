@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { AppError } from './errors.js';
 
@@ -25,7 +26,7 @@ export function normalizeMusicResults(result, limit) {
       title: item.title.slice(0, 500),
       artists: Array.isArray(item.artists) ? item.artists.slice(0, 10).map(a => String(a.name ?? '').slice(0, 200)) : [],
       album: item.album?.name ?? null,
-      durationSeconds: Number.isFinite(item.duration?.seconds) ? item.duration.seconds : null,
+      durationSeconds: durationSecondsOf(item.duration),
       thumbnail: (item.thumbnails ?? []).find(t => typeof t.url === 'string' && t.url.startsWith('https://'))?.url ?? null,
       url: 'https://www.youtube.com/watch?v=' + item.id,
       playback: 'youtube'
@@ -41,6 +42,12 @@ export function normalizeMusicResults(result, limit) {
   const unique = new Map();
   for (const item of candidates) if (!unique.has(item.id)) unique.set(item.id, item);
   return [...unique.values()].slice(0, limit);
+}
+
+export function normalizeSearchContinuation(result, limit) {
+  const rawItems = result?.contents?.contents;
+  if (!Array.isArray(rawItems)) return [];
+  return normalizeMusicResults({ contents: [{ contents: rawItems }] }, limit);
 }
 
 export function normalizeSuggestions(sections, limit) {
@@ -256,6 +263,29 @@ export class YoutubeMetadataProvider {
     this.searchBlockedUntil = 0;
     this.htmlSearchCache = new Map();
     this.topicHtmlCache = new Map();
+    this.searchSessions = new Map();
+  }
+
+  _pruneSearchSessions() {
+    const now = Date.now();
+    for (const [token, session] of this.searchSessions) {
+      if (session.expires <= now) this.searchSessions.delete(token);
+    }
+    while (this.searchSessions.size > 250) {
+      this.searchSessions.delete(this.searchSessions.keys().next().value);
+    }
+  }
+
+  _createSearchSession(query, source, seenIds) {
+    this._pruneSearchSessions();
+    const token = randomUUID();
+    this.searchSessions.set(token, {
+      queryKey: query.toLocaleLowerCase('vi'),
+      source,
+      seenIds,
+      expires: Date.now() + 30 * 60 * 1000
+    });
+    return token;
   }
 
   _loadCredentials() {
@@ -513,13 +543,28 @@ export class YoutubeMetadataProvider {
   }
 
   async search(query, limit) {
+    const page = await this.searchPage(query, limit, null);
+    return page.items;
+  }
+
+  async searchPage(query, limit = 20, cursor = null) {
+    if (cursor) return this._searchContinuation(query, limit, cursor);
     let lastError = null;
     if (!this._isSearchBlocked()) {
       try {
         const yt = await this.client();
         const result = await yt.music.search(query, { type: 'song' });
         const items = normalizeMusicResults(result, limit);
-        if (items.length > 0) return items;
+        if (items.length > 0) {
+          let nextCursor = null;
+          let hasMore = false;
+          if (result?.has_continuation) {
+            const seenIds = new Set(items.map(item => item.id));
+            nextCursor = this._createSearchSession(query, result, seenIds);
+            hasMore = true;
+          }
+          return { items, nextCursor, hasMore };
+        }
       } catch (error) {
         lastError = error;
         this._handleSearchFailure(error, 'Innertube');
@@ -527,7 +572,7 @@ export class YoutubeMetadataProvider {
     }
     try {
       const items = await this._htmlSearch(query, limit);
-      if (items.length > 0) return items;
+      if (items.length > 0) return { items, nextCursor: null, hasMore: false };
     } catch (error) {
       lastError = lastError || error;
       console.warn('[youtube] HTML search fallback failed:', describeError(error));
@@ -536,6 +581,48 @@ export class YoutubeMetadataProvider {
       throw new AppError(504, 'YOUTUBE_TIMEOUT', 'YouTube search timed out');
     }
     throw lastError || new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube metadata search is unavailable');
+  }
+
+  async _searchContinuation(query, limit, cursor) {
+    const session = this.searchSessions.get(cursor);
+    if (!session || session.expires <= Date.now()) {
+      if (session) this.searchSessions.delete(cursor);
+      throw new AppError(400, 'BAD_CURSOR', 'Phiên tìm kiếm đã hết hạn. Hãy tìm lại từ đầu.');
+    }
+    if (session.queryKey !== query.toLocaleLowerCase('vi')) {
+      throw new AppError(400, 'BAD_CURSOR', 'Con trỏ tìm kiếm không khớp với từ khoá.');
+    }
+    this.searchSessions.delete(cursor);
+    try {
+      const continuation = await session.source.getContinuation();
+      const fresh = [];
+      for (const item of normalizeSearchContinuation(continuation, 25)) {
+        if (session.seenIds.has(item.id)) continue;
+        session.seenIds.add(item.id);
+        fresh.push(item);
+        if (fresh.length >= limit) break;
+      }
+      if (fresh.length === 0) return { items: [], nextCursor: null, hasMore: false };
+      let nextCursor = null;
+      let hasMore = false;
+      if (continuation?.has_continuation) {
+        nextCursor = this._createSearchSession(query, continuation, session.seenIds);
+        hasMore = true;
+      }
+      return { items: fresh, nextCursor, hasMore };
+    } catch (error) {
+      this._handleSearchFailure(error, 'Innertube continuation');
+      try {
+        const fallback = await this._htmlSearch(query, 25);
+        const fresh = fallback.filter(item => !session.seenIds.has(item.id)).slice(0, limit);
+        return { items: fresh, nextCursor: null, hasMore: false };
+      } catch {
+        if (isTimeoutError(error)) {
+          throw new AppError(504, 'YOUTUBE_TIMEOUT', 'Tải thêm kết quả tìm kiếm bị quá thời gian.');
+        }
+        throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải thêm được kết quả tìm kiếm.');
+      }
+    }
   }
 
   async suggest(query, limit) {

@@ -52,6 +52,53 @@ export class SearchService {
     this.inflight.set(key, pending);
     return { items: await pending, cache: 'MISS' };
   }
+  async requestPage(raw, limit = 15, cursor = null) {
+    const query = normalizeQuery(raw);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+      throw new AppError(400, 'BAD_LIMIT', 'limit must be an integer from 1 to 25');
+    }
+    const cleanCursor = typeof cursor === 'string' && cursor.trim() ? cursor.trim() : null;
+    const key = JSON.stringify(['search', query.toLocaleLowerCase('vi'), limit, cleanCursor]);
+    const existing = this.cache.get(key);
+    if (existing !== undefined) {
+      this.stats.hit++;
+      return { ...existing, cache: 'HIT' };
+    }
+    if (this.inflight.has(key)) {
+      this.stats.coalesced++;
+      return { ...(await this.inflight.get(key)), cache: 'COALESCED' };
+    }
+    if (this.inflight.size >= this.config.concurrency) {
+      this.stats.busy++;
+      throw new AppError(503, 'SEARCH_BUSY', 'Search is busy; retry shortly');
+    }
+    this.stats.miss++;
+    const pending = Promise.resolve().then(async () => {
+      let page;
+      if (typeof this.provider.searchPage === 'function') {
+        page = await this.provider.searchPage(query, limit, cleanCursor);
+      } else {
+        if (cleanCursor) throw new AppError(400, 'BAD_CURSOR', 'Phân trang tìm kiếm không được hỗ trợ.');
+        const items = await this.provider.search(query, limit);
+        page = { items, nextCursor: null, hasMore: false };
+      }
+      if (!page || !Array.isArray(page.items)) throw new Error('Invalid provider response');
+      const nextCursor = typeof page.nextCursor === 'string' && page.nextCursor ? page.nextCursor : null;
+      const result = {
+        items: page.items,
+        nextCursor,
+        hasMore: Boolean(page.hasMore && nextCursor)
+      };
+      this.cache.set(key, result, this.config.searchTtl);
+      return result;
+    }).catch(error => {
+      this.stats.errors++;
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube metadata search is unavailable');
+    }).finally(() => this.inflight.delete(key));
+    this.inflight.set(key, pending);
+    return { ...(await pending), cache: 'MISS' };
+  }
   async recommendations() {
     const suffix = typeof this.provider.cacheKeySuffix === 'function' ? this.provider.cacheKeySuffix() : 'anon';
     const key = '__recommendations__:' + suffix;

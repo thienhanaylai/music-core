@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { createServer } from 'node:http';
@@ -70,6 +70,19 @@ test('feed shelf normalization supports trending/home items and fallback thumbna
   assert.equal(items[1].thumbnail, 'https://i.ytimg.com/vi/lmnopqrstuv/mqdefault.jpg');
   assert.equal(items[1].durationSeconds, 185);
   assert.deepEqual(items[1].artists, ['Creator']);
+});
+
+test('search continuation normalization keeps song/video entries', () => {
+  const result = { contents: { contents: [
+    { item_type: 'song', id: 'abcdefghijk', title: 'Next song', artists: [{ name: 'Artist B' }], duration: { seconds: 200 }, thumbnails: [{ url: 'https://example.com/b.jpg' }] },
+    { item_type: 'video', id: 'lmnopqrstuv', title: 'Next video', author: { name: 'Creator' }, duration: { text: '4:02' } },
+    { item_type: 'playlist', id: 'zzzzzzzzzzz', title: 'Ignored' }
+  ] } };
+  const items = normalizeSearchContinuation(result, 10);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].title, 'Next song');
+  assert.deepEqual(items[0].artists, ['Artist B']);
+  assert.equal(items[1].durationSeconds, 242);
 });
 
 test('HTML search fallback extracts video results from ytInitialData', () => {
@@ -146,7 +159,10 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   const request = url => app.inject(url);
   const first = await request('/api/v1/search?q=abc'); assert.equal(first.statusCode,200);
   assert.equal(first.headers['x-cache'],'MISS');
+  assert.equal(first.json().hasMore, false);
+  assert.equal(first.json().nextCursor, null);
   const hit = await request('/api/v1/search?q=abc'); assert.equal(hit.headers['x-cache'],'HIT');
+  assert.equal((await request('/api/v1/search?q=abc&cursor=bad')).statusCode,400);
   assert.equal((await request('/api/v1/search?q=a')).statusCode,400);
   assert.equal((await request('/api/v1/search?q=abc&limit=26')).statusCode,400);
   assert.deepEqual((await request('/api/v1/suggest?q=abc')).json().items,['abc music']);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { formatClock, youtubeVideoUri, copyText } from '../utils';
 import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
-import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus, IconHeadphones } from '../icons';
+import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus } from '../icons';
 
 function YoutubeCover({ item }) {
   const [broken, setBroken] = useState(false);
@@ -36,11 +36,17 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
   const [searchedQuery, setSearchedQuery] = useState('');
   const [cache, setCache] = useState('');
   const [elapsedMs, setElapsedMs] = useState(null);
+  const [nextCursor, setNextCursor] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState('');
   const searchAbortRef = useRef(null);
   const suggestAbortRef = useRef(null);
   const suggestTimerRef = useRef(null);
   const inputRef = useRef(null);
+  const loadingMoreRef = useRef(false);
+  const loadMoreRef = useRef(null);
+  const sentinelRef = useRef(null);
 
   useEffect(() => () => {
     searchAbortRef.current?.abort();
@@ -58,27 +64,90 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     suggestAbortRef.current?.abort();
     clearTimeout(suggestTimerRef.current);
     setShowSuggestions(false);
+    loadingMoreRef.current = false;
+    setLoadingMore(false);
+    setNextCursor(null);
+    setHasMore(false);
     const controller = new AbortController();
     searchAbortRef.current = controller;
     setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams({ q: term, limit: '15' });
+      const params = new URLSearchParams({ q: term, limit: '20' });
       const data = await api(`/search?${params.toString()}`, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setItems(Array.isArray(data?.items) ? data.items : []);
+      const next = typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
+      setNextCursor(next);
+      setHasMore(Boolean(data?.hasMore && next));
       setCache(data?.cache || '');
       setElapsedMs(data?.elapsedMs ?? null);
       setSearchedQuery(term);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       setItems([]);
+      setNextCursor(null);
+      setHasMore(false);
       setSearchedQuery(term);
       setError(err?.message || 'Không thể tìm kiếm lúc này.');
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
   }
+
+  async function loadMore() {
+    if (loading || loadingMoreRef.current || !hasMore || !nextCursor) return;
+    const cursor = nextCursor;
+    const term = searchedQuery;
+    if (!term) return;
+    loadingMoreRef.current = true;
+    setLoadingMore(true);
+    searchAbortRef.current?.abort();
+    const controller = new AbortController();
+    searchAbortRef.current = controller;
+    try {
+      const params = new URLSearchParams({ q: term, limit: '20', cursor });
+      const data = await api(`/search?${params.toString()}`, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      const incoming = Array.isArray(data?.items) ? data.items : [];
+      setItems(prev => {
+        const seen = new Set(prev.map(item => item?.id).filter(Boolean));
+        const merged = [...prev];
+        for (const item of incoming) {
+          if (item?.id) {
+            if (seen.has(item.id)) continue;
+            seen.add(item.id);
+          }
+          merged.push(item);
+        }
+        return merged;
+      });
+      const next = typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
+      setNextCursor(next);
+      setHasMore(Boolean(data?.hasMore && next));
+      setCache(data?.cache || '');
+      setElapsedMs(data?.elapsedMs ?? null);
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      notify(err?.message || 'Không tải thêm được kết quả.', 'error');
+    } finally {
+      loadingMoreRef.current = false;
+      if (!controller.signal.aborted) setLoadingMore(false);
+    }
+  }
+
+  loadMoreRef.current = loadMore;
+
+  useEffect(() => {
+    if (!hasMore || loading || !nextCursor || items.length === 0) return undefined;
+    const node = sentinelRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) loadMoreRef.current?.();
+    }, { rootMargin: '320px 0px' });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, loading, nextCursor, items.length]);
 
   useEffect(() => {
     if (searchRequest?.term) {
@@ -137,12 +206,16 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
 
   function clearSearch() {
     searchAbortRef.current?.abort();
+    loadingMoreRef.current = false;
     setQuery('');
     setItems([]);
     setSearchedQuery('');
     setError('');
     setCache('');
     setElapsedMs(null);
+    setNextCursor(null);
+    setHasMore(false);
+    setLoadingMore(false);
     setShowSuggestions(false);
     setSuggestions([]);
     inputRef.current?.focus();
@@ -258,7 +331,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
         <div className="result-header">
           <div>
             <h2>Kết quả cho “{searchedQuery}”</h2>
-            <p>{items.length} bài hát / video · ưu tiên metadata bài hát</p>
+            <p>{items.length} bài hát / video{hasMore ? ' · cuộn xuống để tải thêm' : ''}</p>
           </div>
           <div className="result-badges">
             {cache && <span className={`badge ${cache === 'HIT' ? 'badge--success' : 'badge--muted'}`}>Cache {cache}</span>}
@@ -326,6 +399,25 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
         </div>
       )}
 
+      {!loading && hasSearched && items.length > 0 && (
+        <div className="search-more">
+          {hasMore && nextCursor ? (
+            <button
+              type="button"
+              className="btn btn-secondary search-more-btn"
+              onClick={loadMore}
+              disabled={loadingMore}
+            >
+              {loadingMore ? <span className="spinner" /> : <IconPlus size={16} />}
+              {loadingMore ? 'Đang tải thêm…' : 'Tải thêm kết quả'}
+            </button>
+          ) : (
+            <span className="search-end-note">Đã hiển thị hết kết quả cho “{searchedQuery}”.</span>
+          )}
+          {hasMore && <div ref={sentinelRef} className="search-more-sentinel" aria-hidden="true" />}
+        </div>
+      )}
+
       {!loading && !error && !hasSearched && (
         <section className="empty-state">
           <div className="empty-art"><IconMusic size={34} /></div>
@@ -341,15 +433,6 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
           <p>Thử từ khoá khác, ngắn hơn hoặc kiểm tra lại chính tả.</p>
         </section>
       )}
-
-      <div className="callout callout--info">
-        <IconHeadphones size={18} />
-        <span>
-          <strong>Phát ngay</strong> sẽ phát trực tiếp ra loa server qua yt-dlp + Mopidy/ALSA.
-          <strong> Thêm vào hàng đợi</strong> để phát sau; biểu tượng <strong>Mở YouTube</strong> để
-          mở bài hát trong trình phát chính thức.
-        </span>
-      </div>
     </div>
   );
 }

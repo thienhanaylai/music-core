@@ -25,7 +25,8 @@ const querySchema = {
     type: 'object', required: ['q'],
     properties: {
       q: { type: 'string', minLength: 2, maxLength: 240 },
-      limit: { type: 'integer', minimum: 1, maximum: 25, default: 15 }
+      limit: { type: 'integer', minimum: 1, maximum: 25, default: 15 },
+      cursor: { type: 'string', minLength: 1, maxLength: 4096 }
     }, additionalProperties: false
   }
 };
@@ -90,16 +91,22 @@ export function createApp({ config, search, mopidy, eq, events, logger = false }
   }
   app.get('/healthz', async () => ({ status: 'ok' }));
   app.get('/api/v1/ready', async () => ({ mopidy: await mopidy.rpc('core.get_version') }));
-  for (const [route, kind] of [['search', 'search'], ['suggest', 'suggest']]) {
-    app.get('/api/v1/' + route, { schema: querySchema }, async (request, reply) => {
-      const start = performance.now();
-      const result = await search.request(kind, request.query.q, request.query.limit);
-      const elapsedMs = Number((performance.now() - start).toFixed(3));
-      reply.header('X-Cache', result.cache);
-      reply.header('Server-Timing', `search;dur=${elapsedMs}`);
-      return { ...result, elapsedMs };
-    });
-  }
+  app.get('/api/v1/search', { schema: querySchema }, async (request, reply) => {
+    const start = performance.now();
+    const result = await search.requestPage(request.query.q, request.query.limit, request.query.cursor ?? null);
+    const elapsedMs = Number((performance.now() - start).toFixed(3));
+    reply.header('X-Cache', result.cache);
+    reply.header('Server-Timing', `search;dur=${elapsedMs}`);
+    return { ...result, elapsedMs };
+  });
+  app.get('/api/v1/suggest', { schema: querySchema }, async (request, reply) => {
+    const start = performance.now();
+    const result = await search.request('suggest', request.query.q, request.query.limit);
+    const elapsedMs = Number((performance.now() - start).toFixed(3));
+    reply.header('X-Cache', result.cache);
+    reply.header('Server-Timing', `suggest;dur=${elapsedMs}`);
+    return { ...result, elapsedMs };
+  });
   app.get('/api/v1/youtube/auth', async () => search.authStatus());
   app.post('/api/v1/youtube/auth/start', async () => search.startAuth());
   app.post('/api/v1/youtube/auth/logout', async () => search.logoutAuth());

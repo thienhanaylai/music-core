@@ -91,7 +91,7 @@ Muốn đổi thiết bị: sửa `ALSA_DEVICE` trong `.env` rồi chạy `docke
 Mở `http://<BIND_ADDRESS>:8090/` trên trình duyệt (cùng LAN nếu bind IP LAN). **Truy cập trực tiếp, không cần token hay đăng nhập** (dành cho mạng nội bộ tin cậy).
 
 1. Tab **Đề xuất** (mặc định): xem các nhóm **Thịnh hành**, **Video nhạc mới**, gợi ý từ YouTube Music; bấm **Kết nối Gmail để cá nhân hoá** nếu muốn đề xuất riêng theo tài khoản Google (nhập mã tại `google.com/device`). Bấm **Phát ngay** / nút thêm để phát qua loa server.
-2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập (kết hợp gợi ý YouTube + từ khoá gu nhạc: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok); chip **Gu nhạc của bạn** tìm nhanh; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Mở YouTube** (trình phát chính thức).
+2. Tab **Khám phá**: tìm metadata YouTube Music, gợi ý autocomplete khi nhập (kết hợp gợi ý YouTube + từ khoá gu nhạc: Lofi, Tây Nguyên Sound, Bạn Có Tài Mà, The Weeknd, US-UK, TikTok); chip **Gu nhạc của bạn** tìm nhanh; kết quả hiển thị dạng danh sách gọn kèm nút **Phát ngay**, **Thêm vào hàng đợi**, **Mở YouTube** (trình phát chính thức); tự động tải thêm kết quả khi cuộn tới cuối danh sách (kèm nút **Tải thêm kết quả**).
 3. Tab **Thư viện local**: tìm file đã scan, bấm **Phát ngay** hoặc **Thêm vào hàng đợi**; nhạc phát trực tiếp ra loa server.
 4. Panel **Hàng đợi** bên phải (trên mobile là tab **Hàng đợi**): xem/thêm/xoá bài, bật **Lặp lại / Ngẫu nhiên / Tự xoá**.
 5. **Thanh tìm kiếm nhanh trên header** (mọi tab): gõ từ khoá hoặc focus để xem gợi ý nhanh theo gu nhạc + gợi ý YouTube; chọn/Enter sẽ chuyển sang tab Khám phá và tìm ngay.
