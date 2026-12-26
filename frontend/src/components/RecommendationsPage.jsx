@@ -3,8 +3,20 @@ import { api } from '../api';
 import { formatClock, youtubeVideoUri } from '../utils';
 import YoutubeAuthModal from './YoutubeAuthModal.jsx';
 import {
-  IconPlay, IconPlus, IconExternal, IconMusic, IconSpark, IconRefresh, IconYoutube, IconHeadphones, IconCheck
+  IconPlay, IconPlus, IconExternal, IconMusic, IconSpark, IconRefresh, IconYoutube, IconHeadphones, IconCheck, IconGrid, IconShelf
 } from '../icons.jsx';
+
+const LAYOUT_STORAGE_KEY = 'pao-rec-layout-v1';
+const NARROW_QUERY = '(max-width: 860px)';
+
+function readLayoutPrefs() {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(LAYOUT_STORAGE_KEY) || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 function RecCover({ item }) {
   const [broken, setBroken] = useState(false);
@@ -97,6 +109,32 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
   const [auth, setAuth] = useState({ connected: false, pending: null, error: null });
   const [authBusy, setAuthBusy] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [layoutPrefs, setLayoutPrefs] = useState(readLayoutPrefs);
+  const [isNarrow, setIsNarrow] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia(NARROW_QUERY).matches
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia(NARROW_QUERY);
+    const onChange = event => setIsNarrow(event.matches);
+    media.addEventListener?.('change', onChange);
+    return () => media.removeEventListener?.('change', onChange);
+  }, []);
+
+  const isGridLayout = sectionId => (layoutPrefs[sectionId] ?? (isNarrow ? 'row' : 'grid')) === 'grid';
+
+  function toggleLayout(sectionId) {
+    setLayoutPrefs(prev => {
+      const current = prev[sectionId] ?? (isNarrow ? 'row' : 'grid');
+      const next = { ...prev, [sectionId]: current === 'grid' ? 'row' : 'grid' };
+      try {
+        window.localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        /* storage may be unavailable */
+      }
+      return next;
+    });
+  }
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -258,7 +296,7 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
           {Array.from({ length: 3 }).map((_, s) => (
             <div className="rec-section" key={s}>
               <div className="skeleton skeleton-line skeleton-line--short rec-skeleton-title" />
-              <div className="shelf-row">
+              <div className={`shelf-row ${isNarrow ? '' : 'rec-grid'}`}>
                 {Array.from({ length: 10 }).map((_, i) => (
                   <div className="rec-card rec-card--skeleton" key={i}>
                     <div className="rec-cover skeleton" />
@@ -280,40 +318,53 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue })
         </section>
       )}
 
-      {!loading && !error && sections.map(section => (
-        <section className="rec-section" key={section.id} id={`rec-${section.id}`}>
-          <div className="rec-section-header">
-            <div>
-              <h2>
-                {section.source === 'personal' && <IconHeadphones size={17} />}
-                {section.source === 'interest' && <IconMusic size={17} />}
-                {section.source === 'explore' && <IconSpark size={17} />}
-                {section.source === 'home' && <IconYoutube size={17} />}
-                {section.title}
-              </h2>
-              <p>
-                {section.source === 'personal'
-                  ? 'Cá nhân hoá theo tài khoản Gmail đã kết nối'
-                  : section.source === 'interest'
-                    ? (section.description || 'Theo gu nhạc của bạn')
-                    : (section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music')}
-                {' · '}{section.items.length} bài
-              </p>
+      {!loading && !error && sections.map(section => {
+        const grid = isGridLayout(section.id);
+        return (
+          <section className="rec-section" key={section.id} id={`rec-${section.id}`}>
+            <div className="rec-section-header">
+              <div className="rec-section-title">
+                <h2>
+                  {section.source === 'personal' && <IconHeadphones size={17} />}
+                  {section.source === 'interest' && <IconMusic size={17} />}
+                  {section.source === 'explore' && <IconSpark size={17} />}
+                  {section.source === 'home' && <IconYoutube size={17} />}
+                  {section.title}
+                </h2>
+                <p>
+                  {section.source === 'personal'
+                    ? 'Cá nhân hoá theo tài khoản Gmail đã kết nối'
+                    : section.source === 'interest'
+                      ? (section.description || 'Theo gu nhạc của bạn')
+                      : (section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music')}
+                  {' · '}{section.items.length} bài
+                </p>
+              </div>
+              <button
+                type="button"
+                className="rec-layout-toggle"
+                onClick={() => toggleLayout(section.id)}
+                aria-expanded={grid}
+                aria-label={grid ? `Thu gọn ${section.title} thành một hàng` : `Mở rộng ${section.title} dạng lưới`}
+                title={grid ? 'Thu gọn thành một hàng' : 'Mở rộng dạng lưới'}
+              >
+                {grid ? <IconShelf size={17} /> : <IconGrid size={17} />}
+              </button>
             </div>
-          </div>
-          <div className="shelf-row rec-grid">
-            {section.items.map(item => (
-              <RecCard
-                key={`${section.id}-${item.id}`}
-                item={item}
-                sectionId={section.id}
-                busyKey={busyKey}
-                onAction={handleAction}
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+            <div className={`shelf-row ${grid ? 'rec-grid' : ''}`}>
+              {section.items.map(item => (
+                <RecCard
+                  key={`${section.id}-${item.id}`}
+                  item={item}
+                  sectionId={section.id}
+                  busyKey={busyKey}
+                  onAction={handleAction}
+                />
+              ))}
+            </div>
+          </section>
+        );
+      })}
 
       {authOpen && auth?.pending?.userCode && (
         <YoutubeAuthModal

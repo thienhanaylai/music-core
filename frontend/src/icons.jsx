@@ -50,6 +50,21 @@ export const IconEqualizer = (props) => (
     <rect x="17" y="12" width="4" height="6" rx="1.2" />
   </Svg>
 );
+export const IconGrid = (props) => (
+  <Svg {...props}>
+    <rect x="4" y="4" width="6.5" height="6.5" rx="1.6" />
+    <rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" />
+    <rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" />
+    <rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6" />
+  </Svg>
+);
+export const IconShelf = (props) => (
+  <Svg {...props}>
+    <rect x="3" y="6.5" width="5" height="11" rx="1.6" />
+    <rect x="9.5" y="6.5" width="5" height="11" rx="1.6" />
+    <rect x="16" y="6.5" width="5" height="11" rx="1.6" />
+  </Svg>
+);
 export const IconMusic = (props) => (
   <Svg {...props}><path d="M9 18V5l10-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="16" cy="16" r="3" /></Svg>
 );
