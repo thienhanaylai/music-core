@@ -12,7 +12,7 @@ Base URL: http://127.0.0.1:8090 (Docker port có thể cấu hình). Prefix /api
 | GET | /api/v1/library/search | q, limit | {items: Mopidy Track[]} |
 | GET | /api/v1/player | — | {state,track,positionMs,volume} |
 | GET | /api/v1/queue | — | Mopidy TlTrack[] |
-| POST | /api/v1/queue | {uri: local:track:...} | 201, TlTrack[] |
+| POST | /api/v1/queue | {uri: local:track:... hoặc youtube:video/...} | 201, TlTrack[] |
 | DELETE | /api/v1/queue/:tlid | tlid integer | removed items |
 | DELETE | /api/v1/queue | — | Mopidy clear result |
 | GET | /api/v1/queue/options | — | {repeat, random, consume} |
@@ -50,7 +50,7 @@ Metadata item schema (example synthetic data):
 }
 ```
 
-The item is metadata only. Render title and source attribution; open the official URL for YouTube playback. For direct server speaker playback, choose a scanned local track from /library/search. Such local tracks are represented using Mopidy's own Track JSON model (uri, name, artists, length, etc.).
+The item is metadata from YouTube Music. In the Web UI, **Phát ngay** / **Thêm vào hàng đợi** converts the item to a `youtube:video/<encoded-title>.<id>` URI so Mopidy plays its audio through the server speakers using yt-dlp. The `url` field remains the official YouTube watch URL. For local server playback you can also choose a scanned local track from /library/search (URI `local:track:...`).
 
 Errors:
 

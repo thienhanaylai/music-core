@@ -240,7 +240,7 @@ export default function App() {
           <IconLogo size={40} className="brand-logo" />
           <div className="brand-text">
             <h1>Music Core</h1>
-            <span>Tìm kiếm YouTube Music &amp; phát nhạc local</span>
+            <span>Tìm kiếm YouTube &amp; phát nhạc qua loa server</span>
           </div>
         </div>
         <div className="topbar-right">
@@ -282,7 +282,7 @@ export default function App() {
 
           <div className="sidebar-card">
             <div className="sidebar-card-title"><IconHeadphones size={16} /> Loa máy chủ</div>
-            <p>Mopidy phát file local trực tiếp qua Alsa <code>hw:0,0</code>.</p>
+            <p>Mopidy phát nhạc YouTube và file local trực tiếp qua Alsa <code>hw:0,0</code>.</p>
             <div className="sidebar-stats">
               <div>
                 <span>Hàng đợi</span>
@@ -298,7 +298,7 @@ export default function App() {
 
         <main className="main-content">
           {view === 'search'
-            ? <SearchPage notify={notify} />
+            ? <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />
             : <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} />}
         </main>
 

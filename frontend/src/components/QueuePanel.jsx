@@ -52,7 +52,7 @@ export default function QueuePanel({ queue, player, options, onPlay, onRemove, o
         <div className="queue-empty">
           <div className="queue-empty-icon"><IconMusic size={26} /></div>
           <h3>Hàng đợi trống</h3>
-          <p>Thêm bài từ tab <strong>Thư viện local</strong> để phát qua loa server. Hoặc bấm <strong>Phát ngay</strong> để đưa bài vào hàng đợi và phát luôn.</p>
+          <p>Thêm bài từ tab <strong>Khám phá</strong> hoặc <strong>Thư viện local</strong> để phát qua loa server. Hoặc bấm <strong>Phát ngay</strong> để đưa bài vào hàng đợi và phát luôn.</p>
         </div>
       ) : (
         <ol className="queue-list">

@@ -6,12 +6,12 @@ Backend + **Web UI React** dành cho server Linux 2 vCPU / 2 GB RAM. Hai contain
 
 - **Web UI React (Vite)** hiện đại, responsive, có sẵn tại `http://<BIND_ADDRESS>:8090/`:
   - Truy cập trực tiếp trong LAN, không cần token hay đăng nhập (chỉ dùng nội bộ).
-  - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; mở link chính thức YouTube để nghe.
-  - Quản lý hàng đợi nhạc local, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
+  - Tìm kiếm YouTube Music metadata: bài hát, nghệ sĩ, album, thumbnail, thời lượng; gợi ý autocomplete; **Phát ngay** hoặc **Thêm vào hàng đợi** để phát trực tiếp ra loa server; vẫn có nút mở link chính thức YouTube.
+  - Quản lý hàng đợi nhạc local + YouTube, phát/tạm dừng/dừng/bài trước/bài sau, tua, âm lượng, lặp lại/ngẫu nhiên/tự xoá.
   - Cập nhật trạng thái realtime qua SSE, đồng bộ player ~1 giây/lần khi SSE tạm gián đoạn.
   - Giao diện responsive cho máy tính, tablet và điện thoại.
-- **YouTube.js (`youtubei.js`)** chỉ tìm **metadata** YouTube Music. Không trích xuất audio từ YouTube, không chuyển URL YouTube thành luồng audio độc lập.
-- **Mopidy** phát nhạc **local được phép sử dụng** qua card âm thanh máy chủ, quản lý hàng đợi và âm lượng. API hàng đợi chỉ chấp nhận URI nhạc đã scan vào thư viện local (`local:track:...`).
+- **YouTube.js (`youtubei.js`)** tìm metadata YouTube Music; khi chọn bài, API tạo URI `youtube:video/...` và Mopidy container resolve audio bằng **yt-dlp + Deno** rồi phát qua GStreamer/ALSA ra loa server.
+- **Mopidy** phát cả **nhạc local được phép sử dụng** (`local:track:...`) lẫn **âm thanh YouTube** (`youtube:video/...`), quản lý hàng đợi và âm lượng.
 - Hai tác vụ độc lập để lỗi từ YouTube không làm dừng nhạc local.
 
 ## Kiến trúc
@@ -25,8 +25,9 @@ Fastify :8090 ── SearchService ── LRU TTL ── YouTube.js metadata
     ├─ /api/v1/library, /queue, /player ── JSON-RPC ── Mopidy :6680 (internal)
     ├─ /api/v1/events ── 1 WebSocket tới Mopidy, nhiều SSE client
     └─ / (public/index.html + assets) ── Web UI React đã build
-                                            │ GStreamer
-                                            ▼
+                                            │ LocalBackend (file local)
+                                            │ yt_bridge (yt-dlp + Deno) → audio YouTube
+                                            ▼ GStreamer
                                         ALSA /dev/snd
 ```
 
@@ -126,7 +127,7 @@ curl -sS -G "$BASE/api/v1/library/search" \
   --data-urlencode 'q=sample'
 ```
 
-Dùng URI `local:track:...` có trong kết quả library/search để queue. Không dùng video ID YouTube hoặc URL bên ngoài làm URI phát.
+Dùng URI `local:track:...` có trong kết quả library/search hoặc URI `youtube:video/...` từ kết quả search để queue. Không dùng URL bên ngoài tùy ý làm URI phát.
 
 ```bash
 # Thay bằng URI thực trả về bởi local search
@@ -171,9 +172,9 @@ Benchmark local dùng upstream mock nhưng chạy HTTP loopback thật. Live che
 
 ## 6. Giới hạn và phụ thuộc
 
-- YouTube.js là API không chính thức và có thể đổi schema, rate-limit, lỗi theo vùng hoặc IP; không đảm bảo SLA. Không dùng cookie hoặc proxy để né hạn chế truy cập.
-- Dùng API metadata và trình phát chính thức đúng điều khoản YouTube; dự án không tải hay tách audio YouTube.
-- Mopidy 3.x + mopidy-local từ gói Debian 13; cần `python3-standard-imghdr` cho Python 3.13. Không cài Iris hay Web UI mặc định của Mopidy.
+- YouTube.js và yt-dlp là API không chính thức, có thể đổi schema, rate-limit, lỗi theo vùng hoặc IP; không đảm bảo SLA. Không dùng cookie hoặc proxy để né hạn chế truy cập.
+- Phát âm thanh YouTube qua yt-dlp chỉ dành cho mục đích cá nhân/nội bộ; tuân thủ điều khoản YouTube và pháp luật bản quyền tại nơi bạn sử dụng.
+- Mopidy 3.x + mopidy-local từ gói Debian 13; cần `python3-standard-imghdr` cho Python 3.13 và extension `yt_bridge` (yt-dlp + Deno) cho phát YouTube.
 - Web UI React được build trong Docker multi-stage; đảm bảo Node trong image build đủ điều kiện Vite (node:22-bookworm-slim hiện tại).
 
 Tham khảo:

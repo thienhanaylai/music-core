@@ -1,4 +1,5 @@
 import { AppError } from './errors.js';
+const YOUTUBE_URI = /^youtube:video(?::[A-Za-z0-9_-]{11}|\/.+\.([A-Za-z0-9_-]{11}))$/;
 export function localUri(uri) {
   if (typeof uri !== 'string' || !uri.startsWith('local:track:') || uri.length > 2048) {
     throw new AppError(400, 'LOCAL_TRACK_REQUIRED', 'Use a local:track: URI from the local library');
@@ -11,6 +12,14 @@ export function localUri(uri) {
     throw new AppError(400, 'BAD_URI', 'Invalid local track path');
   }
   return uri;
+}
+export function playableUri(uri) {
+  if (typeof uri !== 'string' || uri.length > 2048) {
+    throw new AppError(400, 'UNSUPPORTED_URI', 'Use a local:track: or youtube:video: URI');
+  }
+  if (uri.startsWith('local:track:')) return localUri(uri);
+  if (YOUTUBE_URI.test(uri)) return uri;
+  throw new AppError(400, 'UNSUPPORTED_URI', 'Use a local:track: or youtube:video: URI');
 }
 
 export class MopidyClient {

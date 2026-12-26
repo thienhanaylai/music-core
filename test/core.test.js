@@ -4,7 +4,7 @@ import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
 import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSuggestions } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
-import { localUri, MopidyClient } from '../src/mopidy.js';
+import { localUri, playableUri, MopidyClient } from '../src/mopidy.js';
 import { createServer } from 'node:http';
 const config = { maxEntries: 4, searchTtl: 1000, suggestTtl: 100, concurrency: 2 };
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -57,6 +57,16 @@ test('local URI validation rejects external sources and traversal', () => {
   }
 });
 
+test('playable URI accepts local tracks and YouTube video URIs only', () => {
+  assert.equal(playableUri(sampleUri), sampleUri);
+  assert.equal(playableUri('youtube:video:abcdefghijk'), 'youtube:video:abcdefghijk');
+  const titled = 'youtube:video/' + encodeURIComponent('Bài hát thử') + '.abcdefghijk';
+  assert.equal(playableUri(titled), titled);
+  for (const invalid of ['https://www.youtube.com/watch?v=abcdefghijk','youtube:playlist:abcdefghijk','youtube:video:short','youtube:video/abc.123']) {
+    assert.throws(() => playableUri(invalid));
+  }
+});
+
 test('HTTP integration: search, suggest, queue, controls, options and validation without auth', async t => {
   const calls = [];
   const provider = { search: async q => [{ title:q }], suggest: async q => [q+' music'] };
@@ -64,7 +74,7 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   const mopidy = {
     rpc: async (method,params) => {
       calls.push({method,params});
-      if(method === 'core.library.lookup') return {[sampleUri]: [{uri:sampleUri}]};
+      if(method === 'core.library.lookup') return {[sampleUri]: [{uri:sampleUri}], 'youtube:video:abcdefghijk': [{uri:'youtube:video:abcdefghijk'}]};
       if(method.startsWith('core.tracklist.get_')) return false;
       return true;
     },
@@ -84,6 +94,8 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.equal((await write('POST','/api/v1/queue',{uri:'https://example.com/music'})).statusCode,400);
   assert.equal((await write('POST','/api/v1/queue',{uri:sampleUri})).statusCode,201);
   assert.equal(calls.at(-1).method,'core.tracklist.add');
+  assert.equal((await write('POST','/api/v1/queue',{uri:'youtube:video:abcdefghijk'})).statusCode,201);
+  assert.deepEqual(calls.at(-2).params,{uris:['youtube:video:abcdefghijk']});
   assert.equal((await write('PUT','/api/v1/player/volume',{volume:101})).statusCode,400);
   assert.equal((await write('PUT','/api/v1/player/volume',{volume:40})).statusCode,200);
   assert.equal(calls.at(-1).params.volume,40);

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { formatClock } from '../utils';
-import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark } from '../icons';
+import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus, IconHeadphones } from '../icons';
 
 const QUICK_SEARCHES = ['lofi chill', 'nhạc acoustic', 'Sơn Tùng M-TP', 'bolero hay', 'piano instrumental'];
 
@@ -27,7 +27,7 @@ function YoutubeCover({ item }) {
   );
 }
 
-export default function SearchPage({ notify }) {
+export default function SearchPage({ notify, onPlayNow, onAddToQueue }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -37,6 +37,7 @@ export default function SearchPage({ notify }) {
   const [searchedQuery, setSearchedQuery] = useState('');
   const [cache, setCache] = useState('');
   const [elapsedMs, setElapsedMs] = useState(null);
+  const [busyId, setBusyId] = useState('');
   const searchAbortRef = useRef(null);
   const suggestAbortRef = useRef(null);
   const suggestTimerRef = useRef(null);
@@ -143,6 +144,25 @@ export default function SearchPage({ notify }) {
     }
   }
 
+  function toPlayableUri(item) {
+    const title = (item.title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';
+    return `youtube:video/${encodeURIComponent(title)}.${item.id}`;
+  }
+
+  async function handleAction(item, action) {
+    if (busyId) return;
+    setBusyId(item.id);
+    try {
+      const uri = toPlayableUri(item);
+      if (action === 'play') await onPlayNow(uri);
+      else await onAddToQueue(uri);
+    } catch (err) {
+      notify(err?.message || 'Thao tác phát nhạc thất bại.', 'error');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   const hasSearched = Boolean(searchedQuery);
 
   return (
@@ -151,8 +171,8 @@ export default function SearchPage({ notify }) {
         <div className="eyebrow"><IconYoutube size={16} /> YouTube Music metadata</div>
         <h1>Tìm nhạc trên YouTube Music</h1>
         <p className="page-subtitle">
-          Tìm bài hát, nghệ sĩ và album nhanh chóng. Kết quả là metadata &amp; link mở trình phát
-          chính thức của YouTube.
+          Tìm bài hát, nghệ sĩ và album nhanh chóng, rồi phát ngay trên loa gắn với server
+          hoặc mở trong trình phát chính thức của YouTube.
         </p>
         <form className="search-form" onSubmit={handleSubmit} role="search">
           <div className="search-field">
@@ -259,8 +279,32 @@ export default function SearchPage({ notify }) {
                 </div>
               </div>
               <div className="result-actions">
-                <a className="btn btn-primary" href={item.url} target="_blank" rel="noopener noreferrer">
-                  <IconExternal size={17} /> Mở YouTube
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={Boolean(busyId)}
+                  onClick={() => handleAction(item, 'play')}
+                >
+                  {busyId === item.id ? <span className="spinner spinner--dark" /> : <IconPlay size={16} />}
+                  Phát ngay
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={Boolean(busyId)}
+                  onClick={() => handleAction(item, 'add')}
+                >
+                  <IconPlus size={16} /> Thêm vào hàng đợi
+                </button>
+                <a
+                  className="btn btn-ghost btn-icon-only"
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Mở YouTube"
+                  aria-label={`Mở ${item.title} trên YouTube`}
+                >
+                  <IconExternal size={17} />
                 </a>
                 <button
                   type="button"
@@ -294,10 +338,11 @@ export default function SearchPage({ notify }) {
       )}
 
       <div className="callout callout--info">
-        <IconYoutube size={18} />
+        <IconHeadphones size={18} />
         <span>
-          API này chỉ cung cấp <strong>metadata</strong> YouTube Music. Bấm <strong>Mở YouTube</strong> để phát
-          bằng trình phát chính thức; nhạc phát trực tiếp ra loa server nằm ở tab <strong>Thư viện local</strong>.
+          <strong>Phát ngay</strong> sẽ phát trực tiếp ra loa server qua yt-dlp + Mopidy/ALSA.
+          <strong> Thêm vào hàng đợi</strong> để phát sau; biểu tượng <strong>Mở YouTube</strong> để
+          mở bài hát trong trình phát chính thức.
         </span>
       </div>
     </div>

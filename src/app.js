@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { AppError } from './errors.js';
 import { normalizeQuery } from './search-service.js';
-import { localUri } from './mopidy.js';
+import { localUri, playableUri } from './mopidy.js';
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 const ASSET_TYPES = {
@@ -109,9 +109,9 @@ export function createApp({ config, search, mopidy, events, logger = false }) {
   app.get('/api/v1/queue', () => mopidy.rpc('core.tracklist.get_tl_tracks'));
   app.post('/api/v1/queue', { schema: bodySchema({ uri: { type: 'string', maxLength: 2048 } }) },
     async (request, reply) => {
-      const uri = localUri(request.body.uri);
+      const uri = playableUri(request.body.uri);
       const matches = await mopidy.rpc('core.library.lookup', { uris: [uri] });
-      if (!matches?.[uri]?.length) throw new AppError(404, 'TRACK_NOT_FOUND', 'Track not in scanned local library');
+      if (!matches?.[uri]?.length) throw new AppError(404, 'TRACK_NOT_FOUND', 'Track not found in library');
       return reply.code(201).send(await mopidy.rpc('core.tracklist.add', { uris: [uri] }));
     });
   app.delete('/api/v1/queue', () => mopidy.rpc('core.tracklist.clear'));
