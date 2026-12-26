@@ -3,7 +3,7 @@ import { api } from '../api';
 import { formatClock, youtubeVideoUri } from '../utils';
 import YoutubeAuthModal from './YoutubeAuthModal.jsx';
 import {
-  IconPlay, IconPlus, IconExternal, IconMusic, IconSpark, IconRefresh, IconYoutube, IconHeadphones, IconCheck, IconGrid, IconShelf
+  IconPlay, IconPlus, IconMusic, IconSpark, IconRefresh, IconYoutube, IconHeadphones, IconCheck, IconGrid, IconShelf
 } from '../icons.jsx';
 
 const LAYOUT_STORAGE_KEY = 'pao-rec-layout-v1';
@@ -84,16 +84,6 @@ function RecCard({ item, sectionId, busyKey, onAction }) {
         >
           <IconPlus size={16} />
         </button>
-        <a
-          className="btn btn-ghost btn-icon-only rec-action-icon"
-          href={item.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title="Mở YouTube"
-          aria-label={`Mở ${item.title} trên YouTube`}
-        >
-          <IconExternal size={16} />
-        </a>
       </div>
     </article>
   );

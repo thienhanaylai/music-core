@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
 import { formatClock, youtubeVideoUri, copyText } from '../utils';
 import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
-import { IconSearch, IconClose, IconExternal, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus } from '../icons';
+import { IconSearch, IconClose, IconCopy, IconYoutube, IconMusic, IconSpark, IconPlay, IconPlus } from '../icons';
 
 function YoutubeCover({ item }) {
   const [broken, setBroken] = useState(false);
@@ -374,16 +374,6 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
                 >
                   <IconPlus size={16} /> Thêm vào hàng đợi
                 </button>
-                <a
-                  className="btn btn-ghost btn-icon-only"
-                  href={item.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title="Mở YouTube"
-                  aria-label={`Mở ${item.title} trên YouTube`}
-                >
-                  <IconExternal size={17} />
-                </a>
                 <button
                   type="button"
                   className="btn btn-ghost btn-icon-only"

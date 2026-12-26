@@ -2331,7 +2331,7 @@ code {
   .result-actions {
     display: grid;
     grid-column: 1 / -1;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) 38px 38px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) 38px;
     justify-content: stretch;
     gap: 6px;
     width: 100%;
@@ -2522,7 +2522,7 @@ code {
   }
 
   .result-actions {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 36px 36px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 36px;
   }
 
   .result-actions .btn-icon-only {
@@ -2787,11 +2787,11 @@ code {
   outline-offset: 2px;
 }
 
-/* Desktop recommendations: expanded sections use a 5-column grid, collapsed ones a single row */
+/* Desktop recommendations: expanded sections use a 4-column grid, collapsed ones a single row */
 @media (min-width: 861px) {
   .shelf-row.rec-grid {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
     overflow: visible;
     scroll-snap-type: none;
@@ -2802,53 +2802,9 @@ code {
     width: 100%;
     scroll-snap-align: unset;
   }
-
-  .shelf-row.rec-grid .rec-card-actions {
-    gap: 4px;
-  }
-
-  .shelf-row.rec-grid .rec-card-actions .rec-action-icon {
-    flex-basis: 28px;
-    width: 28px;
-    height: 28px;
-  }
-
-  .shelf-row.rec-grid .rec-action-play {
-    padding: 6px 5px;
-    gap: 4px;
-    font-size: 0.7rem;
-  }
-
-  .shelf-row.rec-grid .rec-action-play svg {
-    width: 12px;
-    height: 12px;
-  }
-}
-
-@media (min-width: 861px) and (max-width: 1399px) {
-  .shelf-row.rec-grid .rec-card-actions .rec-action-icon {
-    flex-basis: 26px;
-    width: 26px;
-    height: 26px;
-  }
-
-  .shelf-row.rec-grid .rec-action-play {
-    padding: 6px 4px;
-    font-size: 0.67rem;
-  }
-
-  .shelf-row.rec-grid .rec-action-play svg {
-    display: none;
-  }
 }
 
 @media (min-width: 861px) and (max-width: 1299px) {
-  .shelf-row.rec-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 861px) and (max-width: 1120px) {
   .shelf-row.rec-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
