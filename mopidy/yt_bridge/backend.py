@@ -140,6 +140,11 @@ def _extract_audio_info(video_id):
     )
 
 
+def _invalidate_audio_info(video_id):
+    with _info_lock:
+        _info_cache.pop(f"yt:{video_id}", None)
+
+
 def _extract_soundcloud_info(uri):
     url = _decode_soundcloud_uri(uri)
     if not url:
@@ -251,7 +256,11 @@ class YouTubeBridgePlaybackProvider(backend.PlaybackProvider):
         audio_url = info.get("url") if info else None
         if not audio_url:
             logger.error("YouTube audio resolve returned no URL for %s", video_id)
-        return audio_url
+            return None
+        from .relay import relay_url
+        # Stream through the loopback relay so GStreamer never talks to
+        # googlevideo directly (avoids intermittent souphttpsrc 403 errors).
+        return relay_url(video_id)
 
 
 class YouTubeBridgeBackend(pykka.ThreadingActor, backend.Backend):
