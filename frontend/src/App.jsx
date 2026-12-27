@@ -447,6 +447,48 @@ export default function App() {
     }
   }, [refreshQueue, refreshPlayer, notify]);
 
+  const handlePlayUrl = useCallback(async rawUrl => {
+    const url = String(rawUrl ?? '').trim();
+    if (!url) throw new Error('Dán link YouTube hoặc SoundCloud hợp lệ.');
+    const data = await api('/player/play-url', { method: 'POST', body: { url } });
+    const first = data?.first || (Array.isArray(data?.items) ? data.items[0] : null);
+    if (first) {
+      const firstUri = first.uri || youtubeVideoUri(first);
+      const durationSeconds = Number.isFinite(first.durationSeconds)
+        ? first.durationSeconds
+        : (Number.isFinite(first.length) ? first.length / 1000 : null);
+      const source = first.source
+        || (String(firstUri).startsWith('soundcloud:track:') ? 'soundcloud' : 'youtube');
+      setPlayer(prev => ({
+        ...prev,
+        state: 'playing',
+        positionMs: 0,
+        track: {
+          uri: firstUri,
+          name: first.title || first.name || 'Đang phát',
+          artists: Array.isArray(first.artists) ? first.artists : [],
+          album: first.album?.name || first.album || null,
+          length: durationSeconds !== null ? Math.round(durationSeconds * 1000) : null,
+          durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : null,
+          thumbnail: first.thumbnail || null,
+          source,
+          isLive: Boolean(first.isLive),
+          isPlaylist: Boolean(first.isPlaylist)
+        }
+      }));
+    }
+    await Promise.all([refreshQueue(), refreshPlayer()]);
+    const count = Number.isFinite(data?.count) ? data.count : 1;
+    if (data?.kind === 'playlist') {
+      notify(`Đang phát playlist từ URL · ${count} bài.`, 'success');
+    } else if (data?.kind === 'soundcloud') {
+      notify(`Đang phát từ URL SoundCloud: ${first?.title || 'bài hát'}.`, 'success');
+    } else {
+      notify(`Đang phát từ URL: ${first?.title || 'video YouTube'}.`, 'success');
+    }
+    return data;
+  }, [refreshQueue, refreshPlayer, notify]);
+
   const handleAddToQueue = useCallback(async uri => {
     await api('/queue', { method: 'POST', body: { uri } });
     await refreshQueue();
@@ -613,7 +655,7 @@ export default function App() {
           ) : (
             <>
               {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onPlayPlaylist={handlePlayPlaylist} onOpenDetail={openTrackDetail} />}
-              {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} onSearched={refreshHistory} onOpenDetail={openTrackDetail} />}
+              {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onPlayUrl={handlePlayUrl} searchRequest={searchRequest} onSearched={refreshHistory} onOpenDetail={openTrackDetail} />}
               {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onOpenDetail={openTrackDetail} />}
               {view === 'queue' && (
                 <div className="mobile-queue-view">

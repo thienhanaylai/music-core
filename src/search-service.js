@@ -168,6 +168,28 @@ export class SearchService {
       throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải được playlist.');
     }
   }
+  async video(videoId) {
+    if (typeof this.provider.video !== 'function') {
+      throw new AppError(501, 'URL_PLAYBACK_UNSUPPORTED', 'Phát nhạc từ URL chưa được hỗ trợ.');
+    }
+    try {
+      return await this.provider.video(videoId);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không lấy được thông tin video YouTube.');
+    }
+  }
+  async resolveUrl(url) {
+    if (typeof this.provider.resolveUrl !== 'function') {
+      throw new AppError(501, 'URL_PLAYBACK_UNSUPPORTED', 'Phát nhạc từ URL chưa được hỗ trợ.');
+    }
+    try {
+      return await this.provider.resolveUrl(url);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'SOUNDCLOUD_UNAVAILABLE', 'SoundCloud search is unavailable');
+    }
+  }
   authStatus() {
     if (typeof this.provider.authStatus === 'function') return this.provider.authStatus();
     return { connected: false, pending: null, error: null };

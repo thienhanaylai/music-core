@@ -188,6 +188,47 @@ export class SoundCloudProvider {
     return { items, nextCursor, hasMore };
   }
 
+  async resolveUrl(permalinkUrl) {
+    let clientId;
+    try {
+      clientId = await this._getClientId();
+    } catch (error) {
+      console.warn('[soundcloud] client id error:', describeError(error));
+      throw new AppError(502, 'SOUNDCLOUD_UNAVAILABLE', 'SoundCloud search is unavailable');
+    }
+    const url = new URL(`https://${API_HOST}/resolve`);
+    url.searchParams.set('url', permalinkUrl);
+    url.searchParams.set('client_id', clientId);
+    let response;
+    try {
+      response = await fetch(url, {
+        headers: { ...HTML_HEADERS, Accept: 'application/json' },
+        signal: AbortSignal.timeout(Math.max(Number(this.config.timeout) || 4000, 9000))
+      });
+    } catch (error) {
+      if (error?.name === 'TimeoutError' || error?.name === 'AbortError') {
+        throw new AppError(504, 'SOUNDCLOUD_TIMEOUT', 'SoundCloud resolve timed out');
+      }
+      throw new AppError(502, 'SOUNDCLOUD_UNAVAILABLE', 'SoundCloud search is unavailable');
+    }
+    if (!response.ok) {
+      if (response.status === 401 || response.status === 403) this.clientId = null;
+      if (response.status === 404) {
+        throw new AppError(404, 'SOUNDCLOUD_TRACK_NOT_FOUND', 'Không tìm thấy bài hát SoundCloud từ link này.');
+      }
+      throw new AppError(502, 'SOUNDCLOUD_UNAVAILABLE', 'Không tải được bài hát SoundCloud từ link này.');
+    }
+    let data;
+    try { data = await response.json(); }
+    catch { throw new AppError(502, 'SOUNDCLOUD_UNAVAILABLE', 'SoundCloud resolve returned invalid data'); }
+    if (data?.kind && data.kind !== 'track') {
+      throw new AppError(400, 'UNSUPPORTED_SOUNDCLOUD_URL', 'Hiện chỉ hỗ trợ link bài hát lẻ trên SoundCloud.');
+    }
+    const item = normalizeSoundCloudTrack(data);
+    if (!item) throw new AppError(404, 'SOUNDCLOUD_TRACK_NOT_FOUND', 'Bài hát SoundCloud không khả dụng hoặc không thể phát.');
+    return item;
+  }
+
   async search(query, limit = 20) {
     return this.searchPage(query, limit, null);
   }

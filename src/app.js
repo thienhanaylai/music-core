@@ -6,6 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { AppError } from './errors.js';
 import { normalizeQuery } from './search-service.js';
 import { localUri, playableUri, youtubeTrackUri } from './mopidy.js';
+import { parsePlaybackUrl } from './url-playback.js';
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 const ASSET_TYPES = {
@@ -224,20 +225,14 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
       }
       return mopidy.rpc('core.playback.play', request.body.tlid === undefined ? {} : { tlid: request.body.tlid });
     });
-  app.post('/api/v1/player/play-playlist', {
-    schema: bodySchema({
-      playlistId: { type: 'string', minLength: 6, maxLength: 80 },
-      videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' },
-      params: { type: 'string', maxLength: 200 },
-      title: { type: 'string', maxLength: 300 }
-    }, ['playlistId', 'videoId'])
-  }, async request => {
-    const { playlistId, videoId, params, title } = request.body;
+  const playPlaylistTracks = async ({ playlistId, videoId = null, params = null, title = null }) => {
     let items = [];
+    let resolveError = null;
     try {
       const playlist = await search.playlist(playlistId, videoId, params);
       items = Array.isArray(playlist?.items) ? playlist.items : [];
     } catch (error) {
+      resolveError = error;
       console.warn(`[playlist] resolve failed for ${playlistId}: ${error?.message || error}`);
     }
     const uris = [];
@@ -266,8 +261,12 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
     }
     let fallback = false;
     if (added.length === 0) {
+      if (!videoId) {
+        if (resolveError instanceof AppError) throw resolveError;
+        throw new AppError(404, 'PLAYLIST_EMPTY', 'Không tìm thấy bài hát trong playlist này.');
+      }
       // Some playlists/mixes fail to resolve or are region-restricted. Fall back to
-      // playing at least the clicked seed video instead of leaving playback dead.
+      // playing at least the selected video instead of leaving playback dead.
       const seedUri = youtubeTrackUri(videoId, title || 'YouTube', {});
       playableUri(seedUri);
       added = await mopidy.rpc('core.tracklist.add', { uris: [seedUri] });
@@ -293,6 +292,55 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
       fallback,
       count: added.length,
       first: items[0] || null
+    };
+  };
+
+  app.post('/api/v1/player/play-playlist', {
+    schema: bodySchema({
+      playlistId: { type: 'string', minLength: 6, maxLength: 80 },
+      videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' },
+      params: { type: 'string', maxLength: 200 },
+      title: { type: 'string', maxLength: 300 }
+    }, ['playlistId', 'videoId'])
+  }, request => playPlaylistTracks(request.body));
+
+  app.post('/api/v1/player/play-url', {
+    schema: bodySchema({ url: { type: 'string', minLength: 4, maxLength: 2048 } }, ['url'])
+  }, async request => {
+    const target = parsePlaybackUrl(request.body.url);
+    if (target.kind === 'youtube-playlist') {
+      const result = await playPlaylistTracks({
+        playlistId: target.playlistId,
+        videoId: target.videoId,
+        params: target.params,
+        title: null
+      });
+      return { kind: 'playlist', ...result };
+    }
+    let item;
+    if (target.kind === 'youtube-video') {
+      item = await search.video(target.videoId);
+    } else if (target.kind === 'soundcloud') {
+      if (!soundcloudSearch) throw new AppError(503, 'SOUNDCLOUD_UNAVAILABLE', 'SoundCloud chưa được cấu hình.');
+      item = await soundcloudSearch.resolveUrl(target.url);
+    } else {
+      throw new AppError(400, 'UNSUPPORTED_URL', 'Link không được hỗ trợ.');
+    }
+    const uri = target.kind === 'soundcloud' ? item.uri : youtubeTrackUri(item.id, item.title, item);
+    playableUri(uri);
+    const added = await mopidy.rpc('core.tracklist.add', { uris: [uri] });
+    if (!Array.isArray(added) || added.length === 0) {
+      throw new AppError(404, 'TRACK_NOT_FOUND', 'Track not found in library');
+    }
+    const tlid = added[0]?.tlid;
+    await mopidy.rpc('core.playback.play', Number.isInteger(tlid) ? { tlid } : {});
+    return {
+      kind: target.kind === 'soundcloud' ? 'soundcloud' : 'video',
+      items: [item],
+      uris: [uri],
+      added,
+      count: added.length,
+      first: item
     };
   });
   app.get('/api/v1/playlists/:playlistId', {

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { formatClock, mediaUri, copyText } from '../utils';
 import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
-import { IconSearch, IconClose, IconCopy, IconYoutube, IconSoundCloud, IconMusic, IconSpark, IconPlay, IconPlus } from '../icons';
+import { IconSearch, IconClose, IconCopy, IconYoutube, IconSoundCloud, IconMusic, IconSpark, IconPlay, IconPlus, IconLink } from '../icons';
 
 const SEARCH_SOURCES = [
-  { id: 'youtube', label: 'YouTube Music', Icon: IconYoutube },
+  { id: 'youtube', label: 'YouTube', Icon: IconYoutube },
   { id: 'soundcloud', label: 'SoundCloud', Icon: IconSoundCloud }
 ];
 
@@ -31,10 +32,14 @@ function YoutubeCover({ item }) {
   );
 }
 
-export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequest, onSearched, onOpenDetail }) {
+export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl, searchRequest, onSearched, onOpenDetail }) {
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [suggestBox, setSuggestBox] = useState(null);
+  const [urlInput, setUrlInput] = useState('');
+  const [urlBusy, setUrlBusy] = useState(false);
+  const [urlError, setUrlError] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [items, setItems] = useState([]);
@@ -54,6 +59,31 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
   const loadingMoreRef = useRef(false);
   const loadMoreRef = useRef(null);
   const sentinelRef = useRef(null);
+
+  const updateSuggestBox = useCallback(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    const rect = input.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - 16;
+    setSuggestBox({
+      left: rect.left,
+      top: rect.bottom + 7,
+      width: rect.width,
+      maxHeight: Math.max(160, Math.min(320, spaceBelow))
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!showSuggestions || suggestions.length === 0) return undefined;
+    updateSuggestBox();
+    const onViewportChange = () => updateSuggestBox();
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('scroll', onViewportChange, true);
+    return () => {
+      window.removeEventListener('resize', onViewportChange);
+      window.removeEventListener('scroll', onViewportChange, true);
+    };
+  }, [showSuggestions, suggestions.length, updateSuggestBox]);
 
   useEffect(() => () => {
     searchAbortRef.current?.abort();
@@ -225,8 +255,40 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
     }, 300);
   }
 
+  async function playFromUrl(raw) {
+    const value = String(raw ?? '').trim();
+    if (!value) {
+      setUrlError('Dán link YouTube hoặc SoundCloud để phát.');
+      return;
+    }
+    if (!onPlayUrl) {
+      setUrlError('Tính năng phát từ URL chưa sẵn sàng.');
+      return;
+    }
+    setUrlBusy(true);
+    setUrlError('');
+    try {
+      await onPlayUrl(value);
+      setUrlInput('');
+    } catch (err) {
+      setUrlError(err?.message || 'Không thể phát nhạc từ link này.');
+    } finally {
+      setUrlBusy(false);
+    }
+  }
+
+  function handleUrlSubmit(event) {
+    event.preventDefault();
+    playFromUrl(urlInput);
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
+    const term = query.trim();
+    if (onPlayUrl && /^https?:\/\//i.test(term)) {
+      playFromUrl(term);
+      return;
+    }
     runSearch(query, source);
   }
 
@@ -281,13 +343,13 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
       <section className="page-hero">
         <div className="eyebrow">
           {source === 'soundcloud' ? <IconSoundCloud size={16} /> : <IconYoutube size={16} />}
-          {source === 'soundcloud' ? 'SoundCloud' : 'YouTube Music metadata'}
+          {source === 'soundcloud' ? 'SoundCloud' : 'Tìm kiếm YouTube'}
         </div>
-        <h1>{source === 'soundcloud' ? 'Tìm nhạc trên SoundCloud' : 'Tìm nhạc trên YouTube Music'}</h1>
+        <h1>{source === 'soundcloud' ? 'Tìm nhạc trên SoundCloud' : 'Tìm nhạc trên YouTube'}</h1>
         <p className="page-subtitle">
           {source === 'soundcloud'
             ? 'Tìm bài hát, bản remix và playlist trên SoundCloud rồi phát ngay qua loa gắn với server.'
-            : 'Tìm bài hát, nghệ sĩ và album nhanh chóng rồi phát ngay trên loa gắn với server.'}
+            : 'Tìm bài hát, video và playlist theo kết quả tìm kiếm của YouTube rồi phát ngay trên loa gắn với server.'}
         </p>
         <div className="source-tabs" role="tablist" aria-label="Nguồn tìm kiếm">
           {SEARCH_SOURCES.map(({ id, label, Icon }) => (
@@ -315,8 +377,8 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
               onBlur={() => setTimeout(() => setShowSuggestions(false), 120)}
               placeholder={source === 'soundcloud'
                 ? 'Tìm trên SoundCloud… (lofi chill, remix, The Weeknd…)'
-                : 'Nhập tên bài hát, nghệ sĩ, album… (lofi, Tây Nguyên Sound, The Weeknd…)'}
-              aria-label={source === 'soundcloud' ? 'Tìm nhạc trên SoundCloud' : 'Tìm nhạc trên YouTube Music'}
+                : 'Nhập tên bài hát, nghệ sĩ, video… (lofi, Tây Nguyên Sound, The Weeknd…)'}
+              aria-label={source === 'soundcloud' ? 'Tìm nhạc trên SoundCloud' : 'Tìm nhạc trên YouTube'}
               autoComplete="off"
               spellCheck="false"
             />
@@ -325,30 +387,36 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
                 <IconClose size={17} />
               </button>
             )}
-            {showSuggestions && (
-              <ul className="suggestions" role="listbox" aria-label="Gợi ý tìm kiếm">
-                {suggestions.map(suggestion => (
-                  <li key={suggestion}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected="false"
-                      onMouseDown={event => event.preventDefault()}
-                      onClick={() => chooseSuggestion(suggestion)}
-                    >
-                      <IconSearch size={15} />
-                      <span>{suggestion}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
           </div>
           <button type="submit" className="btn btn-primary btn-lg" disabled={loading}>
             {loading ? <span className="spinner spinner--dark" /> : <IconSearch size={18} />}
             {loading ? 'Đang tìm…' : 'Tìm kiếm'}
           </button>
         </form>
+        {showSuggestions && suggestions.length > 0 && suggestBox && typeof document !== 'undefined' && createPortal(
+          <ul
+            className="suggestions suggestions--floating"
+            role="listbox"
+            aria-label="Gợi ý tìm kiếm"
+            style={{ left: suggestBox.left, top: suggestBox.top, width: suggestBox.width, maxHeight: suggestBox.maxHeight }}
+          >
+            {suggestions.map(suggestion => (
+              <li key={suggestion}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected="false"
+                  onMouseDown={event => event.preventDefault()}
+                  onClick={() => chooseSuggestion(suggestion)}
+                >
+                  <IconSearch size={15} />
+                  <span>{suggestion}</span>
+                </button>
+              </li>
+            ))}
+          </ul>,
+          document.body
+        )}
         <div className="quick-searches">
           <span className="quick-label"><IconSpark size={14} /> Gu nhạc của bạn</span>
           {QUICK_SEARCHES.map(item => (
@@ -362,6 +430,46 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, searchRequ
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="play-url-panel" aria-label="Phát nhạc từ URL">
+        <div className="play-url-head">
+          <div>
+            <div className="eyebrow"><IconLink size={15} /> Phát nhạc từ URL</div>
+            <h2>Dán link YouTube hoặc SoundCloud để phát ngay</h2>
+            <p>Hỗ trợ video/playlist YouTube (youtube.com, youtu.be, music.youtube.com) và link bài hát SoundCloud.</p>
+          </div>
+        </div>
+        <form className="play-url-form" onSubmit={handleUrlSubmit} role="search">
+          <div className="play-url-field">
+            <IconLink size={18} className="play-url-icon" />
+            <input
+              type="text"
+              inputMode="url"
+              value={urlInput}
+              onChange={event => { setUrlInput(event.target.value); setUrlError(''); }}
+              placeholder="https://www.youtube.com/watch?v=… hoặc https://soundcloud.com/…"
+              aria-label="Nhập link nhạc cần phát"
+              autoComplete="off"
+              spellCheck="false"
+            />
+            {urlInput && (
+              <button
+                type="button"
+                className="icon-button clear-input"
+                onClick={() => { setUrlInput(''); setUrlError(''); }}
+                aria-label="Xoá link"
+              >
+                <IconClose size={17} />
+              </button>
+            )}
+          </div>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={urlBusy || !urlInput.trim()}>
+            {urlBusy ? <span className="spinner spinner--dark" /> : <IconPlay size={18} />}
+            {urlBusy ? 'Đang phát…' : 'Phát từ URL'}
+          </button>
+        </form>
+        {urlError && <p className="play-url-error" role="alert">{urlError}</p>}
       </section>
 
       {error && <div className="callout callout--error" role="alert">{error}</div>}

@@ -770,6 +770,14 @@ code {
   box-shadow: var(--shadow);
 }
 
+.suggestions--floating {
+  position: fixed;
+  z-index: 140;
+  top: auto;
+  right: auto;
+  left: auto;
+}
+
 .suggestions button {
   display: flex;
   align-items: center;
@@ -807,6 +815,82 @@ code {
   flex-wrap: wrap;
   gap: 8px;
   margin-top: 15px;
+}
+
+/* ===== Play music from URL ===== */
+.play-url-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px 20px;
+  background: linear-gradient(145deg, rgba(18, 34, 50, 0.9), rgba(10, 18, 27, 0.92));
+  border: 1px solid var(--border);
+  border-radius: 20px;
+}
+
+.play-url-head h2 {
+  margin: 0 0 4px;
+  font-size: 1.05rem;
+  letter-spacing: -0.015em;
+}
+
+.play-url-head p {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.play-url-form {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.play-url-field {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.play-url-icon {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  color: var(--muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.play-url-field input {
+  width: 100%;
+  padding: 12px 42px 12px 43px;
+  color: var(--text);
+  font-size: 0.92rem;
+  background: rgba(8, 15, 23, 0.74);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.play-url-field input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(47, 243, 181, 0.13);
+}
+
+.play-url-field input::placeholder {
+  color: var(--muted);
+}
+
+.play-url-error {
+  margin: 0;
+  padding: 9px 12px;
+  color: #ffd7d7;
+  font-size: 0.82rem;
+  background: rgba(239, 68, 68, 0.13);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  border-radius: 10px;
 }
 
 .quick-label {
@@ -1887,6 +1971,16 @@ code {
   .search-form .btn {
     width: 100%;
   }
+  .play-url-panel {
+    padding: 16px 14px;
+  }
+  .play-url-form {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .play-url-form .btn {
+    width: 100%;
+  }
   .result-row {
     flex-wrap: wrap;
     align-items: flex-start;
@@ -2373,6 +2467,12 @@ code {
   }
 
   .search-field input {
+    padding: 12px 42px 12px 40px;
+    font-size: 16px;
+    border-radius: 12px;
+  }
+
+  .play-url-field input {
     padding: 12px 42px 12px 40px;
     font-size: 16px;
     border-radius: 12px;

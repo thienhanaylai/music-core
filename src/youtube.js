@@ -511,8 +511,7 @@ function initialDataFromHtml(html) {
   try { return JSON.parse(match[1]); } catch { return null; }
 }
 
-export function normalizeHtmlSearchResults(html, limit = 15) {
-  const data = initialDataFromHtml(String(html || ''));
+export function normalizeVideoRendererData(data, limit = 15) {
   if (!data) return [];
   const results = [];
   const seen = new Set();
@@ -565,6 +564,33 @@ export function normalizeHtmlSearchResults(html, limit = 15) {
     }
   }
   return results;
+}
+
+export function normalizeHtmlSearchResults(html, limit = 15) {
+  const data = initialDataFromHtml(String(html || ''));
+  if (!data) return [];
+  return normalizeVideoRendererData(data, limit);
+}
+
+export function searchContinuationFromData(data) {
+  const stack = [data];
+  let visited = 0;
+  while (stack.length > 0 && visited < 100000) {
+    const node = stack.pop();
+    if (!node || typeof node !== 'object') continue;
+    if (Array.isArray(node)) {
+      for (let index = node.length - 1; index >= 0; index--) stack.push(node[index]);
+      continue;
+    }
+    visited++;
+    const token = node.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token
+      || node.continuationEndpoint?.continuationCommand?.token;
+    if (typeof token === 'string' && token.length > 0) return token;
+    for (const value of Object.values(node)) {
+      if (value && typeof value === 'object') stack.push(value);
+    }
+  }
+  return null;
 }
 
 async function mapLimit(items, limit, worker) {
@@ -637,16 +663,17 @@ export class YoutubeMetadataProvider {
     }
   }
 
-  _createSearchSession(query, source, seenIds) {
+  _createSearchSession(query, source, seenIds, token = null) {
     this._pruneSearchSessions();
-    const token = randomUUID();
-    this.searchSessions.set(token, {
+    const sessionToken = randomUUID();
+    this.searchSessions.set(sessionToken, {
       queryKey: query.toLocaleLowerCase('vi'),
       source,
+      token,
       seenIds,
       expires: Date.now() + 30 * 60 * 1000
     });
-    return token;
+    return sessionToken;
   }
 
   _loadCredentials() {
@@ -855,10 +882,12 @@ export class YoutubeMetadataProvider {
     }
   }
 
-  async _htmlSearch(query, limit = 25) {
+  async _htmlSearchPage(query, limit = 25) {
     const key = `${String(query).toLocaleLowerCase('vi')}|${limit}`;
     const cached = this.htmlSearchCache.get(key);
-    if (cached && cached.expires > Date.now()) return [...cached.items];
+    if (cached && cached.expires > Date.now()) {
+      return { items: [...cached.items], nextToken: cached.nextToken || null };
+    }
     const url = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
     const response = await fetch(url, {
       headers: HTML_HEADERS,
@@ -871,12 +900,58 @@ export class YoutubeMetadataProvider {
     if (/We're sorry\.\.\.|Sorry\.\.\./.test(html) && !html.includes('ytInitialData')) {
       throw new Error('YouTube HTML search returned an abuse block page');
     }
-    const items = normalizeHtmlSearchResults(html, limit);
+    const data = initialDataFromHtml(html);
+    const items = data ? normalizeVideoRendererData(data, limit) : [];
+    const nextToken = data ? searchContinuationFromData(data) : null;
     if (items.length > 0) {
       if (this.htmlSearchCache.size > 120) this.htmlSearchCache.clear();
-      this.htmlSearchCache.set(key, { items, expires: Date.now() + 10 * 60 * 1000 });
+      this.htmlSearchCache.set(key, { items, nextToken, expires: Date.now() + 10 * 60 * 1000 });
     }
-    return items;
+    return { items, nextToken };
+  }
+
+  async _htmlSearch(query, limit = 25) {
+    return (await this._htmlSearchPage(query, limit)).items;
+  }
+
+  async _webSearchContinuation(token, limit = 25) {
+    const yt = await this.publicClient();
+    const response = await yt.actions.execute('/search', { continuation: token, client: 'WEB' });
+    if (response?.success === false) {
+      throw new Error(`YouTube web search continuation failed with status ${response?.status_code}`);
+    }
+    const data = response?.data ?? response;
+    return {
+      items: normalizeVideoRendererData(data, limit),
+      nextToken: searchContinuationFromData(data)
+    };
+  }
+
+  async _webSearchPage(query, limit = 20) {
+    const initial = await this._htmlSearchPage(query, Math.max(limit, 25));
+    const items = initial.items.slice(0, limit);
+    const seenIds = new Set(items.map(item => item.id));
+    let token = initial.nextToken;
+    let rounds = 0;
+    while (items.length < limit && token && rounds < 2) {
+      try {
+        const more = await this._webSearchContinuation(token, Math.max(limit, 25));
+        for (const item of more.items) {
+          if (seenIds.has(item.id)) continue;
+          seenIds.add(item.id);
+          items.push(item);
+          if (items.length >= limit) break;
+        }
+        token = more.nextToken;
+        rounds++;
+      } catch (error) {
+        console.warn('[youtube] web search continuation failed:', describeError(error));
+        token = null;
+        break;
+      }
+    }
+    const nextCursor = token ? this._createSearchSession(query, null, seenIds, token) : null;
+    return { items, nextCursor, hasMore: Boolean(nextCursor) };
   }
 
   async _htmlTopicItems(topic, limit) {
@@ -1020,6 +1095,14 @@ export class YoutubeMetadataProvider {
 
   async searchPage(query, limit = 20, cursor = null) {
     if (cursor) return this._searchContinuation(query, limit, cursor);
+    // Regular YouTube search matches the ranking users see on youtube.com
+    // (YouTube Music's song catalog returned different uploads for the same query).
+    try {
+      const page = await this._webSearchPage(query, limit);
+      if (page.items.length > 0) return page;
+    } catch (error) {
+      console.warn('[youtube] YouTube search page failed; trying YouTube Music search:', describeError(error));
+    }
     let lastError = null;
     if (!this._isSearchBlocked()) {
       try {
@@ -1065,6 +1148,21 @@ export class YoutubeMetadataProvider {
     }
     this.searchSessions.delete(cursor);
     try {
+      if (session.token) {
+        const more = await this._webSearchContinuation(session.token, Math.max(limit, 25));
+        const fresh = [];
+        for (const item of more.items) {
+          if (session.seenIds.has(item.id)) continue;
+          session.seenIds.add(item.id);
+          fresh.push(item);
+          if (fresh.length >= limit) break;
+        }
+        if (fresh.length === 0 && !more.nextToken) return { items: [], nextCursor: null, hasMore: false };
+        const nextCursor = more.nextToken
+          ? this._createSearchSession(query, null, session.seenIds, more.nextToken)
+          : null;
+        return { items: fresh, nextCursor, hasMore: Boolean(nextCursor) };
+      }
       const continuation = await session.source.getContinuation();
       const fresh = [];
       for (const item of normalizeSearchContinuation(continuation, 25)) {
@@ -1082,7 +1180,7 @@ export class YoutubeMetadataProvider {
       }
       return { items: fresh, nextCursor, hasMore };
     } catch (error) {
-      this._handleSearchFailure(error, 'Innertube continuation');
+      this._handleSearchFailure(error, 'search continuation');
       try {
         const fallback = await this._htmlSearch(query, 25);
         const fresh = fallback.filter(item => !session.seenIds.has(item.id)).slice(0, limit);
@@ -1191,13 +1289,83 @@ export class YoutubeMetadataProvider {
     }
   }
 
+  async video(videoId) {
+    if (!videoIdPattern.test(videoId ?? '')) throw new AppError(400, 'BAD_VIDEO_ID', 'Mã video YouTube không hợp lệ.');
+    let details = null;
+    try {
+      const yt = await this.publicClient();
+      const response = await yt.actions.execute('/player', { videoId, client: 'WEB' });
+      details = response?.data?.videoDetails || null;
+    } catch (error) {
+      console.warn(`[youtube] player metadata failed for ${videoId}: ${describeError(error)}`);
+    }
+    if (details && typeof details.title === 'string' && details.title.trim()) {
+      const length = Number(details.lengthSeconds);
+      const isLive = Boolean(details.isLiveContent) && !(Number.isFinite(length) && length > 0);
+      const thumbnails = details.thumbnail?.thumbnails;
+      const thumb = Array.isArray(thumbnails)
+        ? [...thumbnails].sort((a, b) => (b?.width ?? 0) - (a?.width ?? 0))
+          .find(t => typeof t?.url === 'string' && t.url.startsWith('https://'))?.url
+        : null;
+      return {
+        source: 'youtube',
+        id: videoId,
+        title: details.title.trim().slice(0, 500),
+        artists: details.author ? [String(details.author).slice(0, 200)] : [],
+        album: null,
+        durationSeconds: isLive ? null : (Number.isFinite(length) && length > 0 ? Math.round(length) : null),
+        thumbnail: thumb || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        url: `https://www.youtube.com/watch?v=${videoId}`,
+        playback: 'youtube',
+        ...(isLive ? { isLive: true } : {})
+      };
+    }
+    try {
+      const response = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${videoId}`)}&format=json`, {
+        headers: HTML_HEADERS,
+        signal: AbortSignal.timeout(Math.max(Number(this.config.timeout) || 4000, 8000))
+      });
+      if (response.ok) {
+        const data = await response.json();
+        const title = typeof data?.title === 'string' ? data.title.trim() : '';
+        if (title) {
+          return {
+            source: 'youtube',
+            id: videoId,
+            title: title.slice(0, 500),
+            artists: data.author_name ? [String(data.author_name).slice(0, 200)] : [],
+            album: null,
+            durationSeconds: null,
+            thumbnail: typeof data.thumbnail_url === 'string' && data.thumbnail_url.startsWith('https://')
+              ? data.thumbnail_url
+              : `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+            url: `https://www.youtube.com/watch?v=${videoId}`,
+            playback: 'youtube'
+          };
+        }
+      }
+    } catch (error) {
+      console.warn(`[youtube] oEmbed metadata failed for ${videoId}: ${describeError(error)}`);
+    }
+    return {
+      source: 'youtube',
+      id: videoId,
+      title: 'Video YouTube',
+      artists: [],
+      album: null,
+      durationSeconds: null,
+      thumbnail: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      url: `https://www.youtube.com/watch?v=${videoId}`,
+      playback: 'youtube'
+    };
+  }
+
   async playlist(playlistId, seedVideoId = null, params = null) {
     const cleanId = typeof playlistId === 'string' && /^[A-Za-z0-9_-]{6,80}$/.test(playlistId) ? playlistId : '';
     if (!cleanId) throw new AppError(400, 'BAD_PLAYLIST', 'Mã playlist không hợp lệ.');
     const cleanSeed = videoIdPattern.test(seedVideoId ?? '')
       ? seedVideoId
       : (cleanId.startsWith('RD') && videoIdPattern.test(cleanId.slice(2)) ? cleanId.slice(2) : '');
-    if (!cleanSeed) throw new AppError(400, 'BAD_PLAYLIST', 'Playlist thiếu mã video gốc.');
     const cleanParams = typeof params === 'string' && /^[A-Za-z0-9_%-]{1,200}$/.test(params) ? params : 'OALAAQE%3D';
     const cacheKey = `${cleanId}:${cleanSeed}:${cleanParams}`;
     const cached = this.playlistCache.get(cacheKey);
@@ -1207,11 +1375,12 @@ export class YoutubeMetadataProvider {
     const yt = await this.publicClient();
     let items = [];
     let lastError = null;
-    const attempts = [
-      { videoId: cleanSeed, playlistId: cleanId, params: cleanParams, client: 'WEB' }
-    ];
-    if (cleanParams !== 'OALAAQE%3D') {
-      attempts.push({ videoId: cleanSeed, playlistId: cleanId, params: 'OALAAQE%3D', client: 'WEB' });
+    const attempts = [];
+    if (cleanSeed) {
+      attempts.push({ videoId: cleanSeed, playlistId: cleanId, params: cleanParams, client: 'WEB' });
+      if (cleanParams !== 'OALAAQE%3D') {
+        attempts.push({ videoId: cleanSeed, playlistId: cleanId, params: 'OALAAQE%3D', client: 'WEB' });
+      }
     }
     for (const body of attempts) {
       try {
@@ -1225,6 +1394,20 @@ export class YoutubeMetadataProvider {
       } catch (error) {
         lastError = error;
         console.warn(`[youtube] playlist resolve failed (${cleanId}): ${describeError(error)}`);
+      }
+    }
+    if (items.length === 0) {
+      // Standard playlists (PL..., OLAK5uy_...) resolve through YouTube Music even without a seed video.
+      try {
+        const playlist = await yt.music.getPlaylist(cleanId);
+        const rawItems = Array.isArray(playlist?.items)
+          ? playlist.items
+          : (Array.isArray(playlist?.contents) ? playlist.contents : []);
+        const normalized = normalizeMusicResults({ contents: [{ contents: rawItems }] }, 50);
+        if (normalized.length > 0) items = normalized;
+      } catch (error) {
+        lastError = lastError || error;
+        console.warn(`[youtube] playlist browse failed (${cleanId}): ${describeError(error)}`);
       }
     }
     if (items.length === 0) {

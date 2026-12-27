@@ -2,9 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, parseTvShelves, parseTvContinuation, normalizeTvItems, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults, normalizePlaylistPanelItems } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, parseTvShelves, parseTvContinuation, normalizeTvItems, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults, normalizePlaylistPanelItems, searchContinuationFromData } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
 import { localUri, playableUri, youtubeTrackUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
+import { parsePlaybackUrl } from '../src/url-playback.js';
 import { HistoryStore } from '../src/history.js';
 import { normalizeSoundCloudTrack, soundCloudUri } from '../src/soundcloud.js';
 import { createServer } from 'node:http';
@@ -187,6 +188,133 @@ test('Playlist resolver calls anonymous next endpoint, puts seed first and cache
   assert.equal(calls.length, 1);
 });
 
+test('Playlist resolver falls back to YouTube Music playlist without a seed video', async () => {
+  const provider = new YoutubeMetadataProvider({ lang: 'vi', region: 'VN', timeout: 1000, authFile: '' });
+  provider.publicClient = async () => ({
+    actions: { execute: async () => ({ success: false }) },
+    music: {
+      getPlaylist: async () => ({ items: [{
+        item_type: 'song', id: 'qrstuvwxyz0', title: 'Playlist song', artists: [{ name: 'Ca sĩ C' }],
+        duration: { seconds: 125 }, thumbnails: [{ url: 'https://example.com/p.jpg' }]
+      }] })
+    }
+  });
+  const result = await provider.playlist('PLabcdefghijk', null, null);
+  assert.equal(result.playlistId, 'PLabcdefghijk');
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].id, 'qrstuvwxyz0');
+  assert.equal(result.items[0].durationSeconds, 125);
+  assert.deepEqual(result.items[0].artists, ['Ca sĩ C']);
+});
+
+test('YouTube video resolver reads player details and falls back to oEmbed', async () => {
+  const provider = new YoutubeMetadataProvider({ lang: 'vi', region: 'VN', timeout: 1000, authFile: '' });
+  let playerCalls = 0;
+  provider.publicClient = async () => ({
+    actions: {
+      execute: async (endpoint, body) => {
+        playerCalls++;
+        assert.equal(endpoint, '/player');
+        assert.equal(body.client, 'WEB');
+        return { success: true, data: { videoDetails: {
+          videoId: 'abcdefghijk', title: 'URL video', author: 'Channel URL', lengthSeconds: '321',
+          isLiveContent: false, thumbnail: { thumbnails: [{ url: 'https://example.com/u.jpg', width: 1280 }] }
+        } } };
+      }
+    }
+  });
+  const item = await provider.video('abcdefghijk');
+  assert.equal(playerCalls, 1);
+  assert.equal(item.title, 'URL video');
+  assert.deepEqual(item.artists, ['Channel URL']);
+  assert.equal(item.durationSeconds, 321);
+  assert.equal(item.thumbnail, 'https://example.com/u.jpg');
+  assert.equal(item.url, 'https://www.youtube.com/watch?v=abcdefghijk');
+  provider.publicClient = async () => ({
+    actions: { execute: async () => ({ success: false, data: { playabilityStatus: {} } }) }
+  });
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, json: async () => ({ title: 'oEmbed video', author_name: 'oEmbed author', thumbnail_url: 'https://example.com/o.jpg' }) });
+  try {
+    const fallback = await provider.video('lmnopqrstuv');
+    assert.equal(fallback.title, 'oEmbed video');
+    assert.equal(fallback.durationSeconds, null);
+    assert.deepEqual(fallback.artists, ['oEmbed author']);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('URL parser accepts YouTube videos, playlists and SoundCloud links', () => {
+  assert.deepEqual(parsePlaybackUrl('https://www.youtube.com/watch?v=abcdefghijk'), { kind: 'youtube-video', videoId: 'abcdefghijk', url: 'https://www.youtube.com/watch?v=abcdefghijk' });
+  assert.equal(parsePlaybackUrl('https://youtu.be/lmnopqrstuv').videoId, 'lmnopqrstuv');
+  assert.equal(parsePlaybackUrl('https://www.youtube.com/shorts/qrstuvwxyz0').videoId, 'qrstuvwxyz0');
+  const playlist = parsePlaybackUrl('https://www.youtube.com/playlist?list=RDabcdefghijk');
+  assert.equal(playlist.kind, 'youtube-playlist');
+  assert.equal(playlist.playlistId, 'RDabcdefghijk');
+  assert.equal(playlist.videoId, 'abcdefghijk');
+  const watchPlaylist = parsePlaybackUrl('https://music.youtube.com/watch?v=lmnopqrstuv&list=PLabcdefghijk');
+  assert.equal(watchPlaylist.kind, 'youtube-playlist');
+  assert.equal(watchPlaylist.videoId, 'lmnopqrstuv');
+  assert.equal(watchPlaylist.playlistId, 'PLabcdefghijk');
+  const soundcloud = parsePlaybackUrl('https://m.soundcloud.com/artist/track-name?si=abc');
+  assert.equal(soundcloud.kind, 'soundcloud');
+  assert.equal(soundcloud.url, 'https://soundcloud.com/artist/track-name?si=abc');
+  for (const bad of ['', 'https://example.com/song', 'https://www.youtube.com/watch?v=bad', 'https://soundcloud.com/artist']) {
+    assert.throws(() => parsePlaybackUrl(bad));
+  }
+});
+
+test('search uses regular YouTube search page first and paginates via web continuation', async () => {
+  const provider = new YoutubeMetadataProvider({ lang: 'vi', region: 'VN', timeout: 1000, authFile: '' });
+  const calls = [];
+  provider._htmlSearchPage = async () => ({
+    items: [{
+      source: 'youtube', id: 'abcdefghijk', title: 'YouTube result one', artists: ['Channel A'], album: null,
+      durationSeconds: 100, thumbnail: null, url: 'https://www.youtube.com/watch?v=abcdefghijk', playback: 'youtube'
+    }],
+    nextToken: 'TOKEN1'
+  });
+  provider.publicClient = async () => ({
+    actions: {
+      execute: async (endpoint, body) => {
+        calls.push({ endpoint, body });
+        const videoId = body.continuation === 'TOKEN1' ? 'lmnopqrstuv' : 'qrstuvwxyz0';
+        const data = {
+          contents: [{
+            videoRenderer: {
+              videoId,
+              title: { simpleText: body.continuation === 'TOKEN1' ? 'YouTube result two' : 'YouTube result three' },
+              ownerText: { runs: [{ text: 'Channel B' }] },
+              lengthText: { simpleText: '2:05' },
+              thumbnail: { thumbnails: [{ url: 'https://example.com/t.jpg' }] }
+            }
+          }]
+        };
+        if (body.continuation === 'TOKEN1') {
+          data.continuationItemRenderer = { continuationEndpoint: { continuationCommand: { token: 'TOKEN2' } } };
+        }
+        return { success: true, data };
+      }
+    }
+  });
+  const page = await provider.searchPage('lofi', 2, null);
+  assert.equal(page.items.length, 2);
+  assert.equal(page.items[0].id, 'abcdefghijk');
+  assert.equal(page.items[1].id, 'lmnopqrstuv');
+  assert.equal(page.items[1].title, 'YouTube result two');
+  assert.equal(page.hasMore, true);
+  assert.equal(typeof page.nextCursor, 'string');
+  assert.deepEqual(calls[0], { endpoint: '/search', body: { continuation: 'TOKEN1', client: 'WEB' } });
+  const next = await provider.searchPage('lofi', 2, page.nextCursor);
+  assert.equal(next.items.length, 1);
+  assert.equal(next.items[0].id, 'qrstuvwxyz0');
+  assert.equal(next.nextCursor, null);
+  assert.equal(next.hasMore, false);
+  assert.equal(calls[1].body.continuation, 'TOKEN2');
+  assert.equal(searchContinuationFromData({ continuationItemRenderer: { continuationEndpoint: { continuationCommand: { token: 'TOKEN_X' } } } }), 'TOKEN_X');
+});
+
 test('HTML search results detect live videos', () => {
   const payload = { contents: { itemSectionRenderer: { contents: [{ videoRenderer: {
     videoId: 'abcdefghijk', title: { simpleText: 'Live now' },
@@ -275,6 +403,8 @@ test('provider uses anonymous session for search, suggest and feeds when Gmail s
       getHomeFeed: async () => ({ sections: [] })
     }
   });
+  // Force the YouTube Music fallback path to verify it still uses the anonymous session.
+  provider._htmlSearchPage = async () => ({ items: [], nextToken: null });
   provider._htmlTopicItems = async topic => [{ id: 'lmnopqrstuv', title: topic.title, artists: ['X'], album: null, durationSeconds: 120, thumbnail: null, url: 'https://www.youtube.com/watch?v=lmnopqrstuv', playback: 'youtube' }];
   const page = await provider.searchPage('lofi', 20, null);
   assert.equal(page.items.length, 1);
@@ -376,6 +506,11 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
         { source: 'youtube', id: 'lmnopqrstuv', title: 'Playlist song B', artists: ['B'], durationSeconds: 180, thumbnail: null, url: 'https://www.youtube.com/watch?v=lmnopqrstuv', playback: 'youtube' }
       ] }
       : { playlistId, items: [] },
+    video: async videoId => ({
+      source: 'youtube', id: videoId, title: 'URL video', artists: ['Channel URL'], album: null,
+      durationSeconds: 321, thumbnail: 'https://i.ytimg.com/vi/' + videoId + '/hqdefault.jpg',
+      url: 'https://www.youtube.com/watch?v=' + videoId, playback: 'youtube'
+    }),
     authStatus: () => ({ connected: false, pending: null, error: null }),
     startDeviceAuth: async () => ({ connected: false, pending: { verificationUrl: 'https://www.google.com/device', userCode: 'ABCD-EFGH' }, error: null }),
     logout: async () => ({ connected: false, pending: null, error: null })
@@ -401,6 +536,11 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     requestPage: async (q, limit, cursor) => ({
       items: [{ source: 'soundcloud', id: '98765', uri: soundCloudUri('https://soundcloud.com/artist/sc-track'), title: 'SC song', artists: ['SC Artist'], album: null, durationSeconds: 180, thumbnail: null, url: 'https://soundcloud.com/artist/sc-track', playback: 'soundcloud' }],
       nextCursor: null, hasMore: false, cache: 'MISS'
+    }),
+    resolveUrl: async () => ({
+      source: 'soundcloud', id: '98765', uri: soundCloudUri('https://soundcloud.com/artist/sc-track'), title: 'SC song',
+      artists: ['SC Artist'], album: null, durationSeconds: 180, thumbnail: null,
+      url: 'https://soundcloud.com/artist/sc-track', playback: 'soundcloud'
     })
   };
   const app = createApp({config,search,soundcloudSearch,mopidy,eq,history});
@@ -451,6 +591,20 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.equal(playlistInfo.json().count,2);
   assert.deepEqual(playlistInfo.json().items.map(item => item.id),['abcdefghijk','lmnopqrstuv']);
   assert.equal((await request('/api/v1/playlists/RDabcdefghijk?videoId=bad')).statusCode,400);
+  const videoUrlPlay = await write('POST','/api/v1/player/play-url',{url:'https://youtu.be/abcdefghijk'});
+  assert.equal(videoUrlPlay.statusCode,200);
+  assert.equal(videoUrlPlay.json().kind,'video');
+  assert.equal(videoUrlPlay.json().count,1);
+  assert.equal(videoUrlPlay.json().first.title,'URL video');
+  assert.equal((await write('POST','/api/v1/player/play-url',{url:'https://www.youtube.com/playlist?list=RDabcdefghijk'})).statusCode,200);
+  const playlistUrlPlay = await write('POST','/api/v1/player/play-url',{url:'https://www.youtube.com/playlist?list=RDabcdefghijk'});
+  assert.equal(playlistUrlPlay.json().kind,'playlist');
+  assert.equal(playlistUrlPlay.json().count,2);
+  const soundcloudUrlPlay = await write('POST','/api/v1/player/play-url',{url:'https://soundcloud.com/artist/sc-track'});
+  assert.equal(soundcloudUrlPlay.statusCode,200);
+  assert.equal(soundcloudUrlPlay.json().kind,'soundcloud');
+  assert.equal(soundcloudUrlPlay.json().first.title,'SC song');
+  assert.equal((await write('POST','/api/v1/player/play-url',{url:'https://example.com/song'})).statusCode,400);
   assert.equal((await write('DELETE','/api/v1/queue/12')).statusCode,200);
   assert.deepEqual(calls.at(-1).params,{criteria:{tlid:[12]}});
   const options = await request('/api/v1/queue/options');
