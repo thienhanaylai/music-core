@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LruTtl } from '../src/cache.js';
 import { SearchService } from '../src/search-service.js';
-import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, parseTvShelves, parseTvContinuation, normalizeTvItems, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults } from '../src/youtube.js';
+import { YoutubeMetadataProvider, normalizeMusicResults, normalizeSearchContinuation, normalizeTvPersonalSections, parseTvShelves, parseTvContinuation, normalizeTvItems, normalizeSuggestions, normalizeFeedShelf, normalizeHtmlSearchResults, normalizePlaylistPanelItems } from '../src/youtube.js';
 import { createApp } from '../src/app.js';
-import { localUri, playableUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
+import { localUri, playableUri, youtubeTrackUri, MopidyClient, MopidyEqClient } from '../src/mopidy.js';
 import { HistoryStore } from '../src/history.js';
 import { normalizeSoundCloudTrack, soundCloudUri } from '../src/soundcloud.js';
 import { createServer } from 'node:http';
@@ -99,6 +99,9 @@ test('TV tiles expose duration, live and playlist badges', () => {
   } });
   const live = make('abcdefghijk', 'Live stream', { text: { runs: [{ text: 'TRỰC TIẾP' }] }, style: 'LIVE', icon: { iconType: 'LIVE' } }, 'TILE_CONTENT_TYPE_VIDEO').tileRenderer;
   const playlist = make('lmnopqrstuv', 'Playlist mix', { text: { runs: [{ text: 'Tuyển tập' }] }, style: 'DEFAULT', icon: { iconType: 'MIX' } }, 'TILE_CONTENT_TYPE_PLAYLIST').tileRenderer;
+  playlist.contentId = 'RDlmnopqrstuv';
+  playlist.onSelectCommand.watchEndpoint.playlistId = 'RDlmnopqrstuv';
+  playlist.onSelectCommand.watchEndpoint.params = 'OALAAQE%3D';
   const accessibilityOnly = make('qrstuvwxyz0', 'Long video', { text: { accessibility: { accessibilityData: { label: '1 giờ, 2 phút, 3 giây' } } }, style: 'DEFAULT' }, 'TILE_CONTENT_TYPE_VIDEO').tileRenderer;
   const normalTime = make('bcdefghijkl', 'Short video', { text: { simpleText: '4:05' }, style: 'DEFAULT' }, 'TILE_CONTENT_TYPE_VIDEO').tileRenderer;
   const items = normalizeTvItems([live, playlist, accessibilityOnly, normalTime].map(tileRenderer => ({ tileRenderer })), 10);
@@ -106,9 +109,82 @@ test('TV tiles expose duration, live and playlist badges', () => {
   assert.equal(items[0].isLive, true);
   assert.equal(items[0].durationSeconds, null);
   assert.equal(items[1].isPlaylist, true);
+  assert.equal(items[1].playlistId, 'RDlmnopqrstuv');
+  assert.equal(items[1].playlistParams, 'OALAAQE%3D');
   assert.equal(items[1].durationSeconds, null);
   assert.equal(items[2].durationSeconds, 3723);
   assert.equal(items[3].durationSeconds, 245);
+});
+
+test('Playlist panel items normalize videos, durations, artists and skip unavailable entries', () => {
+  const panel = {
+    contents: { singleColumnResults: { results: [
+      { playlistPanelVideoRenderer: {
+        videoId: 'lmnopqrstuv',
+        title: { simpleText: 'Seed song' },
+        shortBylineText: { runs: [{ text: 'Ca sĩ B' }] },
+        lengthText: { simpleText: '3:05' },
+        thumbnail: { thumbnails: [{ url: 'https://example.com/small.jpg', width: 120 }, { url: 'https://example.com/big.jpg', width: 480 }] }
+      } },
+      { playlistPanelVideoRenderer: {
+        videoId: 'qrstuvwxyz0',
+        title: { runs: [{ text: 'Next song' }] },
+        shortBylineText: { runs: [{ text: 'Ca sĩ C' }] },
+        lengthText: { simpleText: '1:02' },
+        thumbnail: { thumbnails: [{ url: 'https://example.com/c.jpg' }] }
+      } },
+      { playlistPanelVideoRenderer: {
+        videoId: 'abcdefghijk',
+        title: { simpleText: '[Deleted video]' },
+        lengthText: { simpleText: '2:00' }
+      } },
+      { playlistPanelVideoRenderer: {
+        videoId: 'qrstuvwxyz0',
+        title: { simpleText: 'Next song' },
+        shortBylineText: { runs: [{ text: 'Duplicate' }] },
+        lengthText: { simpleText: '1:02' }
+      } }
+    ] } }
+  };
+  const items = normalizePlaylistPanelItems(panel, 10);
+  assert.equal(items.length, 2);
+  assert.equal(items[0].id, 'lmnopqrstuv');
+  assert.equal(items[0].artists[0], 'Ca sĩ B');
+  assert.equal(items[0].durationSeconds, 185);
+  assert.equal(items[0].thumbnail, 'https://example.com/big.jpg');
+  assert.equal(items[1].id, 'qrstuvwxyz0');
+  assert.equal(items[1].durationSeconds, 62);
+  assert.equal(items[1].artists[0], 'Ca sĩ C');
+});
+
+test('Playlist resolver calls anonymous next endpoint, puts seed first and caches', async () => {
+  const provider = new YoutubeMetadataProvider({ lang: 'vi', region: 'VN', timeout: 1000, authFile: '' });
+  const calls = [];
+  provider.publicClient = async () => ({
+    actions: {
+      execute: async (endpoint, body) => {
+        calls.push({ endpoint, body });
+        return {
+          success: true,
+          data: { contents: { results: [
+            { playlistPanelVideoRenderer: { videoId: 'qrstuvwxyz0', title: { simpleText: 'Mix two' }, lengthText: { simpleText: '4:00' } } },
+            { playlistPanelVideoRenderer: { videoId: 'lmnopqrstuv', title: { simpleText: 'Mix seed' }, lengthText: { simpleText: '3:00' } } }
+          ] } }
+        };
+      }
+    }
+  });
+  const result = await provider.playlist('RDlmnopqrstuv', 'lmnopqrstuv', 'OALAAQE%3D');
+  assert.equal(result.playlistId, 'RDlmnopqrstuv');
+  assert.equal(result.cache, 'MISS');
+  assert.deepEqual(result.items.map(item => item.id), ['lmnopqrstuv', 'qrstuvwxyz0']);
+  assert.deepEqual(calls[0], {
+    endpoint: '/next',
+    body: { videoId: 'lmnopqrstuv', playlistId: 'RDlmnopqrstuv', params: 'OALAAQE%3D', client: 'WEB' }
+  });
+  const cached = await provider.playlist('RDlmnopqrstuv', 'lmnopqrstuv', 'OALAAQE%3D');
+  assert.equal(cached.cache, 'HIT');
+  assert.equal(calls.length, 1);
 });
 
 test('HTML search results detect live videos', () => {
@@ -258,6 +334,9 @@ test('playable URI accepts local, YouTube and SoundCloud URIs only', () => {
   assert.equal(playableUri('youtube:video:abcdefghijk'), 'youtube:video:abcdefghijk');
   const titled = 'youtube:video/' + encodeURIComponent('Bài hát thử') + '.abcdefghijk';
   assert.equal(playableUri(titled), titled);
+  const withMeta = youtubeTrackUri('abcdefghijk', 'Bài hát thử', { durationSeconds: 185, artists: ['Ca sĩ A'] });
+  assert.match(withMeta, /^youtube:video\/.*abcdefghijk\?length=185000&artist=Ca\+s%C4%A9\+A$/);
+  assert.equal(playableUri(withMeta), withMeta);
   const soundcloud = soundCloudUri('https://soundcloud.com/artist/track-name');
   assert.equal(soundcloud.startsWith('soundcloud:track:'), true);
   assert.equal(playableUri(soundcloud), soundcloud);
@@ -291,6 +370,12 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     search: async q => [{ title:q }],
     suggest: async q => [q+' music'],
     recommendations: async () => [{ id: 'explore-1', title: 'Thịnh hành', source: 'explore', items: [{ id: 'abcdefghijk', title: 'Trending song', artists: ['A'], durationSeconds: 123, thumbnail: null, url: 'https://www.youtube.com/watch?v=abcdefghijk', playback: 'youtube' }] }],
+    playlist: async (playlistId) => playlistId === 'RDabcdefghijk'
+      ? { playlistId, items: [
+        { source: 'youtube', id: 'abcdefghijk', title: 'Playlist song A', artists: ['A'], durationSeconds: 120, thumbnail: null, url: 'https://www.youtube.com/watch?v=abcdefghijk', playback: 'youtube' },
+        { source: 'youtube', id: 'lmnopqrstuv', title: 'Playlist song B', artists: ['B'], durationSeconds: 180, thumbnail: null, url: 'https://www.youtube.com/watch?v=lmnopqrstuv', playback: 'youtube' }
+      ] }
+      : { playlistId, items: [] },
     authStatus: () => ({ connected: false, pending: null, error: null }),
     startDeviceAuth: async () => ({ connected: false, pending: { verificationUrl: 'https://www.google.com/device', userCode: 'ABCD-EFGH' }, error: null }),
     logout: async () => ({ connected: false, pending: null, error: null })
@@ -300,7 +385,7 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
     rpc: async (method,params) => {
       calls.push({method,params});
       if(method === 'core.library.lookup') return {[sampleUri]: [{uri:sampleUri}], 'youtube:video:abcdefghijk': [{uri:'youtube:video:abcdefghijk'}]};
-      if(method === 'core.tracklist.add') return [{tlid: 7, track: {uri: params?.uris?.[0]}}];
+      if(method === 'core.tracklist.add') return (params?.uris || []).map((uri, index) => ({tlid: 7 + index, track: {uri}}));
       if(method.startsWith('core.tracklist.get_')) return false;
       return true;
     },
@@ -344,6 +429,23 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   assert.equal((await write('POST','/api/v1/player/play',{uri:'youtube:video:abcdefghijk'})).statusCode,200);
   assert.equal(calls.at(-2).method,'core.tracklist.add');
   assert.deepEqual(calls.at(-1).params,{tlid:7});
+  const playlistPlay = await write('POST','/api/v1/player/play-playlist',{playlistId:'RDabcdefghijk',videoId:'abcdefghijk',title:'Mix test'});
+  assert.equal(playlistPlay.statusCode,200);
+  const playlistBody = playlistPlay.json();
+  assert.equal(playlistBody.fallback,false);
+  assert.equal(playlistBody.count,2);
+  assert.deepEqual(playlistBody.items.map(item => item.id),['abcdefghijk','lmnopqrstuv']);
+  assert.equal(calls.at(-2).method,'core.tracklist.add');
+  assert.equal(calls.at(-2).params.uris.length,2);
+  assert.match(calls.at(-2).params.uris[0],/^youtube:video\/.*abcdefghijk\?length=120000&artist=A$/);
+  assert.equal(calls.at(-1).method,'core.playback.play');
+  assert.deepEqual(calls.at(-1).params,{tlid:7});
+  const fallbackPlay = await write('POST','/api/v1/player/play-playlist',{playlistId:'RDzzzzzzzzzzz',videoId:'qrstuvwxyz0',title:'Fallback song'});
+  assert.equal(fallbackPlay.statusCode,200);
+  assert.equal(fallbackPlay.json().fallback,true);
+  const fallbackAdd = calls.filter(call => call.method === 'core.tracklist.add').at(-1);
+  assert.equal(fallbackAdd.params.uris.length,1);
+  assert.match(fallbackAdd.params.uris[0],/qrstuvwxyz0$/);
   assert.equal((await write('DELETE','/api/v1/queue/12')).statusCode,200);
   assert.deepEqual(calls.at(-1).params,{criteria:{tlid:[12]}});
   const options = await request('/api/v1/queue/options');

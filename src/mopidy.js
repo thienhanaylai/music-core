@@ -1,6 +1,26 @@
 import { AppError } from './errors.js';
-const YOUTUBE_URI = /^youtube:video(?::[A-Za-z0-9_-]{11}|\/.+\.([A-Za-z0-9_-]{11}))$/;
+const YOUTUBE_URI = /^youtube:video(?::[A-Za-z0-9_-]{11}|\/[^?]+\.([A-Za-z0-9_-]{11}))(?:\?[A-Za-z0-9%._~=&+!*'()-]*)?$/;
 const SOUNDCLOUD_URI = /^soundcloud:track:[A-Za-z0-9_-]{16,2048}$/;
+export function youtubeTrackUri(id, title, item = {}) {
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(id)) {
+    throw new AppError(400, 'BAD_VIDEO_ID', 'YouTube video ID không hợp lệ.');
+  }
+  const safeTitle = String(title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';
+  const params = new URLSearchParams();
+  const durationSeconds = Number.isFinite(item?.durationSeconds)
+    ? item.durationSeconds
+    : (Number.isFinite(item?.length) ? Math.round(item.length / 1000) : null);
+  if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+    params.set('length', String(Math.round(durationSeconds * 1000)));
+  }
+  const artists = Array.isArray(item?.artists)
+    ? item.artists.map(artist => (typeof artist === 'string' ? artist : artist?.name || '')).filter(Boolean)
+    : [];
+  const artistText = artists.join(', ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (artistText) params.set('artist', artistText);
+  const query = params.toString();
+  return `youtube:video/${encodeURIComponent(safeTitle)}.${id}${query ? '?' + query : ''}`;
+}
 export function localUri(uri) {
   if (typeof uri !== 'string' || !uri.startsWith('local:track:') || uri.length > 2048) {
     throw new AppError(400, 'LOCAL_TRACK_REQUIRED', 'Use a local:track: URI from the local library');

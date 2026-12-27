@@ -111,10 +111,16 @@ function normalizeTvTile(tile) {
   if (!tile || typeof tile !== 'object') return null;
   const meta = tile.metadata?.tileMetadataRenderer;
   const title = textFrom(meta?.title);
-  const id = tile.onSelectCommand?.watchEndpoint?.videoId
-    || tile.onSelectCommand?.reelWatchEndpoint?.videoId
+  const selectEndpoint = tile.onSelectCommand?.watchEndpoint || tile.onSelectCommand?.reelWatchEndpoint;
+  const id = selectEndpoint?.videoId
     || (videoIdPattern.test(tile.contentId ?? '') ? tile.contentId : '');
   if (!title || !videoIdPattern.test(id ?? '')) return null;
+  const rawPlaylistId = typeof selectEndpoint?.playlistId === 'string' && /^[A-Za-z0-9_-]{6,80}$/.test(selectEndpoint.playlistId)
+    ? selectEndpoint.playlistId
+    : (/^(?:RD|PL|OLAK5uy_|VL|LL|UU)[A-Za-z0-9_-]{4,72}$/.test(String(tile.contentId ?? '')) ? tile.contentId : null);
+  const playlistParams = typeof selectEndpoint?.params === 'string' && selectEndpoint.params.length <= 200
+    ? selectEndpoint.params
+    : null;
   let artist = '';
   for (const line of Array.isArray(meta?.lines) ? meta.lines : []) {
     for (const part of line?.lineRenderer?.items ?? []) {
@@ -159,8 +165,69 @@ function normalizeTvTile(tile) {
     url: 'https://www.youtube.com/watch?v=' + id,
     playback: 'youtube',
     ...(isLive ? { isLive: true } : {}),
-    ...(!isLive && isPlaylist ? { isPlaylist: true } : {})
+    ...(!isLive && isPlaylist ? { isPlaylist: true } : {}),
+    ...(!isLive && isPlaylist && rawPlaylistId ? {
+      playlistId: rawPlaylistId,
+      ...(playlistParams ? { playlistParams } : {})
+    } : {})
   };
+}
+
+function normalizePlaylistPanelEntries(data, limit = 40) {
+  const items = [];
+  const seenIds = new Set();
+  const walk = node => {
+    if (!node || typeof node !== 'object' || items.length >= limit) return;
+    if (Array.isArray(node)) {
+      for (const value of node) {
+        walk(value);
+        if (items.length >= limit) return;
+      }
+      return;
+    }
+    const renderer = node.playlistPanelVideoRenderer;
+    if (renderer && typeof renderer === 'object') {
+      const videoId = renderer.videoId || renderer.navigationEndpoint?.watchEndpoint?.videoId || '';
+      const title = textFrom(renderer.title);
+      if (videoIdPattern.test(videoId) && title && !/^\[(?:deleted|private|unavailable)[^\]]*\]/i.test(title)) {
+        if (!seenIds.has(videoId)) {
+          seenIds.add(videoId);
+          let artist = textFrom(renderer.shortBylineText) || textFrom(renderer.longBylineText) || '';
+          artist = artist.replace(/\s+(?:và|and)\s+\d+\s+(?:người khác|others?)$/i, '').replace(/\s+/g, ' ').trim().slice(0, 200);
+          const durationText = renderer.lengthText?.simpleText || textFrom(renderer.lengthText);
+          const thumbnails = renderer.thumbnail?.thumbnails;
+          const thumb = Array.isArray(thumbnails)
+            ? [...thumbnails].sort((a, b) => (b?.width ?? 0) - (a?.width ?? 0))
+              .find(t => typeof t?.url === 'string' && t.url.startsWith('https://'))?.url
+            : null;
+          items.push({
+            source: 'youtube',
+            id: videoId,
+            title: title.slice(0, 500),
+            artists: artist ? [artist] : [],
+            album: null,
+            durationSeconds: durationSecondsOf(durationText),
+            thumbnail: thumb || `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+            url: 'https://www.youtube.com/watch?v=' + videoId,
+            playback: 'youtube'
+          });
+        }
+      }
+      return;
+    }
+    for (const value of Object.values(node)) {
+      if (value && typeof value === 'object') {
+        walk(value);
+        if (items.length >= limit) return;
+      }
+    }
+  };
+  walk(data);
+  return items;
+}
+
+export function normalizePlaylistPanelItems(data, limit = 40) {
+  return normalizePlaylistPanelEntries(data, limit);
 }
 
 function continuationTokenFrom(value) {
@@ -528,6 +595,7 @@ export class YoutubeMetadataProvider {
     this.topicHtmlCache = new Map();
     this.searchSessions = new Map();
     this.recommendationCursors = new Map();
+    this.playlistCache = new Map();
   }
 
   _pruneRecommendationCursors() {
@@ -1121,6 +1189,61 @@ export class YoutubeMetadataProvider {
       console.warn('[youtube] more recommendations failed:', describeError(error));
       throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải thêm được đề xuất.');
     }
+  }
+
+  async playlist(playlistId, seedVideoId = null, params = null) {
+    const cleanId = typeof playlistId === 'string' && /^[A-Za-z0-9_-]{6,80}$/.test(playlistId) ? playlistId : '';
+    if (!cleanId) throw new AppError(400, 'BAD_PLAYLIST', 'Mã playlist không hợp lệ.');
+    const cleanSeed = videoIdPattern.test(seedVideoId ?? '')
+      ? seedVideoId
+      : (cleanId.startsWith('RD') && videoIdPattern.test(cleanId.slice(2)) ? cleanId.slice(2) : '');
+    if (!cleanSeed) throw new AppError(400, 'BAD_PLAYLIST', 'Playlist thiếu mã video gốc.');
+    const cleanParams = typeof params === 'string' && /^[A-Za-z0-9_%-]{1,200}$/.test(params) ? params : 'OALAAQE%3D';
+    const cacheKey = `${cleanId}:${cleanSeed}:${cleanParams}`;
+    const cached = this.playlistCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) {
+      return { ...cached.value, cache: 'HIT' };
+    }
+    const yt = await this.publicClient();
+    let items = [];
+    let lastError = null;
+    const attempts = [
+      { videoId: cleanSeed, playlistId: cleanId, params: cleanParams, client: 'WEB' }
+    ];
+    if (cleanParams !== 'OALAAQE%3D') {
+      attempts.push({ videoId: cleanSeed, playlistId: cleanId, params: 'OALAAQE%3D', client: 'WEB' });
+    }
+    for (const body of attempts) {
+      try {
+        const response = await yt.actions.execute('/next', body);
+        if (response?.success === false) continue;
+        const found = normalizePlaylistPanelEntries(response?.data ?? response, 40);
+        if (found.length > 0) {
+          items = found;
+          break;
+        }
+      } catch (error) {
+        lastError = error;
+        console.warn(`[youtube] playlist resolve failed (${cleanId}): ${describeError(error)}`);
+      }
+    }
+    if (items.length === 0) {
+      if (isTimeoutError(lastError)) {
+        throw new AppError(504, 'YOUTUBE_TIMEOUT', 'Tải playlist bị quá thời gian.');
+      }
+      throw new AppError(404, 'PLAYLIST_EMPTY', 'Không tìm thấy bài hát trong playlist này.');
+    }
+    const seedIndex = items.findIndex(item => item.id === cleanSeed);
+    if (seedIndex > 0) {
+      const [seedItem] = items.splice(seedIndex, 1);
+      items.unshift(seedItem);
+    }
+    const value = { playlistId: cleanId, items };
+    this.playlistCache.set(cacheKey, { value, expires: Date.now() + 10 * 60 * 1000 });
+    while (this.playlistCache.size > 120) {
+      this.playlistCache.delete(this.playlistCache.keys().next().value);
+    }
+    return { ...value, cache: 'MISS' };
   }
 
   async _extraRecommendations(cursor, limitPerSection) {

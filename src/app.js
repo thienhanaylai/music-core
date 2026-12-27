@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { AppError } from './errors.js';
 import { normalizeQuery } from './search-service.js';
-import { localUri, playableUri } from './mopidy.js';
+import { localUri, playableUri, youtubeTrackUri } from './mopidy.js';
 
 const PUBLIC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 const ASSET_TYPES = {
@@ -224,6 +224,77 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
       }
       return mopidy.rpc('core.playback.play', request.body.tlid === undefined ? {} : { tlid: request.body.tlid });
     });
+  app.post('/api/v1/player/play-playlist', {
+    schema: bodySchema({
+      playlistId: { type: 'string', minLength: 6, maxLength: 80 },
+      videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' },
+      params: { type: 'string', maxLength: 200 },
+      title: { type: 'string', maxLength: 300 }
+    }, ['playlistId', 'videoId'])
+  }, async request => {
+    const { playlistId, videoId, params, title } = request.body;
+    let items = [];
+    try {
+      const playlist = await search.playlist(playlistId, videoId, params);
+      items = Array.isArray(playlist?.items) ? playlist.items : [];
+    } catch (error) {
+      console.warn(`[playlist] resolve failed for ${playlistId}: ${error?.message || error}`);
+    }
+    const uris = [];
+    const seen = new Set();
+    for (const item of items) {
+      if (!item?.id || seen.has(item.id)) continue;
+      seen.add(item.id);
+      try {
+        const uri = youtubeTrackUri(item.id, item.title, item);
+        playableUri(uri);
+        uris.push(uri);
+      } catch {
+        /* skip malformed playlist entry */
+      }
+      if (uris.length >= 50) break;
+    }
+    let added = [];
+    if (uris.length > 0) {
+      try {
+        added = await mopidy.rpc('core.tracklist.add', { uris });
+      } catch (error) {
+        console.warn(`[playlist] queue add failed for ${playlistId}: ${error?.message || error}`);
+        added = [];
+      }
+      if (!Array.isArray(added)) added = [];
+    }
+    let fallback = false;
+    if (added.length === 0) {
+      // Some playlists/mixes fail to resolve or are region-restricted. Fall back to
+      // playing at least the clicked seed video instead of leaving playback dead.
+      const seedUri = youtubeTrackUri(videoId, title || 'YouTube', {});
+      playableUri(seedUri);
+      added = await mopidy.rpc('core.tracklist.add', { uris: [seedUri] });
+      if (!Array.isArray(added) || added.length === 0) {
+        throw new AppError(404, 'TRACK_NOT_FOUND', 'Track not found in library');
+      }
+      fallback = true;
+      uris.length = 0;
+      uris.push(seedUri);
+      items = [{
+        source: 'youtube', id: videoId, title: title || 'YouTube', artists: [], album: null,
+        durationSeconds: null, thumbnail: `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+        url: `https://www.youtube.com/watch?v=${videoId}`, playback: 'youtube'
+      }];
+    }
+    const tlid = added[0]?.tlid;
+    await mopidy.rpc('core.playback.play', Number.isInteger(tlid) ? { tlid } : {});
+    return {
+      playlistId,
+      items,
+      uris,
+      added,
+      fallback,
+      count: added.length,
+      first: items[0] || null
+    };
+  });
   for (const verb of ['pause', 'resume', 'stop', 'next', 'previous']) {
     app.post('/api/v1/player/' + verb, () => mopidy.rpc('core.playback.' + verb));
   }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatClock, formatMs, trackArtists, trackTitle, trackDurationMs } from '../utils';
+import { formatClock, formatMs, trackArtists, trackTitle, trackDurationMs, youtubeIdFromUri } from '../utils';
 import EqualizerPanel from './EqualizerPanel.jsx';
 import {
   IconPlay, IconPause, IconStop, IconNext, IconPrev, IconVolume, IconMute, IconMusic, IconDisc, IconEqualizer
@@ -8,13 +8,8 @@ import {
 function deriveThumbnail(track) {
   const explicit = track?.thumbnail || track?.album?.images?.[0]?.uri;
   if (explicit) return explicit;
-  const uri = String(track?.uri || '');
-  if (uri.startsWith('youtube:video')) {
-    const match = /^youtube:video(?::([A-Za-z0-9_-]{11})|\/.+\.([A-Za-z0-9_-]{11}))$/.exec(uri);
-    const videoId = match?.[1] || match?.[2];
-    if (videoId) return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-  }
-  return null;
+  const videoId = youtubeIdFromUri(track?.uri);
+  return videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : null;
 }
 
 export default function PlayerBar({ player, onPlayPause, onStop, onNext, onPrev, onSeek, onVolume, onOpenTrackDetail }) {

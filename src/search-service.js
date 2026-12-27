@@ -157,6 +157,17 @@ export class SearchService {
       throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải thêm được đề xuất.');
     }
   }
+  async playlist(playlistId, seedVideoId = null, params = null) {
+    if (typeof this.provider.playlist !== 'function') {
+      throw new AppError(501, 'PLAYLIST_UNSUPPORTED', 'Phát playlist chưa được hỗ trợ.');
+    }
+    try {
+      return await this.provider.playlist(playlistId, seedVideoId, params);
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'Không tải được playlist.');
+    }
+  }
   authStatus() {
     if (typeof this.provider.authStatus === 'function') return this.provider.authStatus();
     return { connected: false, pending: null, error: null };

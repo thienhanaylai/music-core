@@ -9,6 +9,7 @@ import InstallHelp from './components/InstallHelp.jsx';
 import HeaderSearch from './components/HeaderSearch.jsx';
 import SidebarHistory from './components/SidebarHistory.jsx';
 import TrackDetail from './components/TrackDetail.jsx';
+import { sameTrackUri, youtubeIdFromUri, youtubeVideoUri } from './utils';
 import {
   IconLogo, IconYoutube, IconDisc, IconQueue, IconCheck, IconClose, IconDownload, IconSpark
 } from './icons.jsx';
@@ -27,9 +28,8 @@ function toDetailTrack(item) {
     : [];
   const uriValue = String(item.uri || '');
   let thumbnail = item.thumbnail || item.album?.images?.[0]?.uri || null;
-  if (!thumbnail && uriValue.startsWith('youtube:video')) {
-    const videoMatch = /^youtube:video(?::([A-Za-z0-9_-]{11})|\/.+\.([A-Za-z0-9_-]{11}))$/.exec(uriValue);
-    const videoId = videoMatch?.[1] || videoMatch?.[2];
+  if (!thumbnail) {
+    const videoId = youtubeIdFromUri(uriValue);
     if (videoId) thumbnail = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
   }
   return {
@@ -118,7 +118,7 @@ export default function App() {
   const openCurrentTrackDetail = useCallback(() => {
     const track = player?.track;
     if (!track) return;
-    const historyItem = history.played.find(entry => entry.uri === track.uri);
+    const historyItem = history.played.find(entry => sameTrackUri(entry.uri, track.uri));
     openTrackDetail({
       ...track,
       thumbnail: track.thumbnail || historyItem?.thumbnail || null,
@@ -150,7 +150,7 @@ export default function App() {
         setPlayer(prev => {
           const incoming = data.track || null;
           let track = incoming;
-          if (incoming && prev.track && prev.track.uri === incoming.uri) {
+          if (incoming && prev.track && sameTrackUri(prev.track.uri, incoming.uri)) {
             track = {
               ...prev.track,
               ...incoming,
@@ -399,6 +399,54 @@ export default function App() {
     }
   }, [player?.track?.uri, refreshQueue, refreshPlayer, notify]);
 
+  const handlePlayPlaylist = useCallback(async item => {
+    if (!item?.playlistId || !item?.id) throw new Error('Playlist không hợp lệ.');
+    const uri = youtubeVideoUri(item);
+    const durationSeconds = Number.isFinite(item.durationSeconds)
+      ? item.durationSeconds
+      : (Number.isFinite(item.length) ? item.length / 1000 : null);
+    setPlayer(prev => ({
+      ...prev,
+      state: 'playing',
+      positionMs: 0,
+      track: {
+        uri,
+        name: item.title || 'Đang phát playlist',
+        artists: Array.isArray(item.artists) ? item.artists : [],
+        album: item.album?.name || item.album || null,
+        length: durationSeconds !== null ? Math.round(durationSeconds * 1000) : null,
+        durationSeconds: Number.isFinite(durationSeconds) ? durationSeconds : null,
+        thumbnail: item.thumbnail || null,
+        source: 'youtube',
+        isPlaylist: true,
+        playlistId: item.playlistId
+      }
+    }));
+    try {
+      const data = await api('/player/play-playlist', {
+        method: 'POST',
+        body: {
+          playlistId: item.playlistId,
+          videoId: item.id,
+          ...(item.playlistParams ? { params: item.playlistParams } : {}),
+          title: item.title || 'YouTube'
+        }
+      });
+      await Promise.all([refreshQueue(), refreshPlayer()]);
+      const count = Number.isFinite(data?.count) ? data.count : (Array.isArray(data?.items) ? data.items.length : 0);
+      notify(
+        data?.fallback
+          ? 'Đã phát bài hát đầu tiên (playlist không khả dụng).'
+          : `Đang phát playlist · ${count || 'nhiều'} bài.`,
+        'success'
+      );
+      return data;
+    } catch (err) {
+      refreshPlayer();
+      throw err;
+    }
+  }, [refreshQueue, refreshPlayer, notify]);
+
   const handleAddToQueue = useCallback(async uri => {
     await api('/queue', { method: 'POST', body: { uri } });
     await refreshQueue();
@@ -554,15 +602,17 @@ export default function App() {
             <TrackDetail
               track={detailTrack}
               player={player}
+              queue={queue}
               onBack={() => setDetailTrack(null)}
               onPlayNow={handlePlayNow}
               onAddToQueue={handleAddToQueue}
+              onPlayPlaylist={handlePlayPlaylist}
               onSeek={handleSeek}
               notify={notify}
             />
           ) : (
             <>
-              {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onOpenDetail={openTrackDetail} />}
+              {view === 'recommend' && <RecommendationsPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onPlayPlaylist={handlePlayPlaylist} onOpenDetail={openTrackDetail} />}
               {view === 'search' && <SearchPage notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} searchRequest={searchRequest} onSearched={refreshHistory} onOpenDetail={openTrackDetail} />}
               {view === 'local' && <LocalLibrary notify={notify} onPlayNow={handlePlayNow} onAddToQueue={handleAddToQueue} onOpenDetail={openTrackDetail} />}
               {view === 'queue' && (

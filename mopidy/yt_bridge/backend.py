@@ -3,7 +3,7 @@ import logging
 import re
 import threading
 import time
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote
 
 import pykka
 import yt_dlp
@@ -13,8 +13,9 @@ from mopidy.models import Artist, Image, SearchResult, Track
 logger = logging.getLogger(__name__)
 
 # Supports youtube:video:<id> and youtube:video/<encoded title>.<id>
+# with optional metadata query (?length=<ms>&artist=<name>) supplied by the API.
 _URI_RE = re.compile(
-    r"^youtube:video(?::(?P<simple>[A-Za-z0-9_-]{11})|/(?P<title>.+)\.(?P<titled>[A-Za-z0-9_-]{11}))$"
+    r"^youtube:video(?::(?P<simple>[A-Za-z0-9_-]{11})|/(?P<title>[^?]+)\.(?P<titled>[A-Za-z0-9_-]{11}))(?:\?(?P<query>[^#]*))?$"
 )
 # Supports soundcloud:track:<base64url(permalink_url)>
 _SC_URI_RE = re.compile(r"^soundcloud:track:(?P<token>[A-Za-z0-9_-]{16,2048})$")
@@ -38,10 +39,31 @@ _info_lock = threading.Lock()
 _info_cache = {}  # cache key -> (info dict, expires_monotonic)
 
 
+def _parse_metadata(query):
+    meta = {"length_ms": None, "artist": None}
+    if not query:
+        return meta
+    try:
+        params = parse_qs(query, keep_blank_values=False)
+        raw_length = (params.get("length") or [None])[0]
+        if raw_length and str(raw_length).isdigit():
+            length_ms = int(raw_length)
+            if 0 < length_ms <= 86_400_000:
+                meta["length_ms"] = length_ms
+        raw_artist = (params.get("artist") or [None])[0]
+        if raw_artist:
+            artist = str(raw_artist).strip()
+            if artist:
+                meta["artist"] = artist[:200]
+    except Exception:
+        pass
+    return meta
+
+
 def _parse_uri(uri):
     match = _URI_RE.match(uri or "")
     if not match:
-        return None, None
+        return None, None, {"length_ms": None, "artist": None}
     video_id = match.group("simple") or match.group("titled")
     title = match.group("title")
     if title:
@@ -50,7 +72,7 @@ def _parse_uri(uri):
         except Exception:
             pass
         title = title.strip() or None
-    return video_id, title
+    return video_id, title, _parse_metadata(match.group("query"))
 
 
 def _decode_soundcloud_uri(uri):
@@ -66,6 +88,13 @@ def _decode_soundcloud_uri(uri):
     if not url.startswith("https://soundcloud.com/") or len(url) > 2048:
         return None
     return url
+
+
+def _get_cached_media_info(cache_key):
+    cached = _info_cache.get(cache_key)
+    if cached and cached[1] > time.monotonic():
+        return cached[0]
+    return None
 
 
 def _extract_media_info(cache_key, source_url, ytdl_opts):
@@ -144,10 +173,20 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
                     length = int(duration * 1000)
             name = (info.get("title") if info else None) or "SoundCloud track"
             return [Track(uri=uri, name=name, artists=artists, length=length)]
-        video_id, uri_title = _parse_uri(uri)
+        video_id, uri_title, meta = _parse_uri(uri)
         if not video_id:
             return []
         info = None
+        if meta.get("length_ms") is not None or meta.get("artist"):
+            # URI carries metadata from search/recommendations/playlist resolver:
+            # avoid running yt-dlp during lookup so queues with many tracks add instantly.
+            artists = [Artist(name=meta["artist"])] if meta.get("artist") else []
+            return [Track(
+                uri=uri,
+                name=uri_title or f"YouTube video {video_id}",
+                artists=artists,
+                length=meta.get("length_ms"),
+            )]
         try:
             info = _extract_audio_info(video_id)
         except Exception as exc:
@@ -175,7 +214,7 @@ class YouTubeBridgeLibraryProvider(backend.LibraryProvider):
                 if isinstance(thumbnail, str) and thumbnail.startswith("https://"):
                     images[uri] = [Image(uri=thumbnail)]
                 continue
-            video_id, _ = _parse_uri(uri)
+            video_id, _, _ = _parse_uri(uri)
             if video_id:
                 images[uri] = [
                     Image(uri=f"https://i.ytimg.com/vi/{video_id}/mqdefault.jpg")
@@ -201,7 +240,7 @@ class YouTubeBridgePlaybackProvider(backend.PlaybackProvider):
             if not audio_url:
                 logger.error("SoundCloud audio resolve returned no URL for %s", uri[:80])
             return audio_url
-        video_id, _ = _parse_uri(uri)
+        video_id, _, _ = _parse_uri(uri)
         if not video_id:
             return None
         try:

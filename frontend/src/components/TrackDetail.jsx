@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { copyText, formatClock, formatMs, mediaUri, trackDurationMs } from '../utils';
 import {
-  IconArrowLeft, IconPlay, IconPlus, IconCopy, IconCheck, IconMusic, IconDisc, IconYoutube, IconSoundCloud
+  formatClock, formatMs, mediaUri, sameTrackUri, trackArtists, trackDurationMs, trackTitle, youtubeIdFromUri
+} from '../utils';
+import {
+  IconArrowLeft, IconPlay, IconPlus, IconMusic, IconDisc, IconYoutube, IconSoundCloud, IconQueue
 } from '../icons.jsx';
 
 function SourcePill({ source }) {
@@ -10,9 +12,20 @@ function SourcePill({ source }) {
   return <span className="source-pill source-pill--youtube"><IconYoutube size={13} /> YouTube</span>;
 }
 
-export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQueue, onSeek, notify }) {
+function QueueThumb({ track }) {
+  const videoId = youtubeIdFromUri(track?.uri);
+  if (!videoId) {
+    return <span className="track-detail-queue-art track-detail-queue-art--placeholder" aria-hidden="true"><IconMusic size={18} /></span>;
+  }
+  return (
+    <span className="track-detail-queue-art" aria-hidden="true">
+      <img src={`https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`} alt="" loading="lazy" referrerPolicy="no-referrer" />
+    </span>
+  );
+}
+
+export default function TrackDetail({ track, player, queue = [], onBack, onPlayNow, onAddToQueue, onPlayPlaylist, onSeek, notify }) {
   const [busy, setBusy] = useState('');
-  const [copied, setCopied] = useState(false);
   const [coverBroken, setCoverBroken] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [seekValue, setSeekValue] = useState(0);
@@ -35,7 +48,7 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
       : (track?.isPlaylist ? 'Tuyển tập' : '');
   const thumbnail = coverBroken ? null : track?.thumbnail;
   const album = typeof track?.album === 'string' ? track.album : track?.album?.name || null;
-  const isCurrent = Boolean(uri && player?.track?.uri === uri);
+  const isCurrent = sameTrackUri(uri, player?.track?.uri);
   const spinning = isCurrent && player?.state === 'playing';
 
   const playerDurationMs = isCurrent ? trackDurationMs(player?.track) : 0;
@@ -52,9 +65,22 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
     ? formatMs(durationMs)
     : (track?.isLive ? 'Livestream' : '—');
 
+  const queueEntries = Array.isArray(queue) ? queue : [];
+  const currentQueueIndex = player?.track?.uri
+    ? queueEntries.findIndex(entry => sameTrackUri(entry?.track?.uri, player.track.uri))
+    : -1;
+  const upcomingEntries = currentQueueIndex >= 0
+    ? queueEntries.slice(currentQueueIndex + 1)
+    : (player?.track?.uri
+      ? queueEntries.filter(entry => !sameTrackUri(entry?.track?.uri, player.track.uri))
+      : queueEntries);
+  const nextEntry = upcomingEntries[0] || null;
+  const playLabel = track?.isPlaylist
+    ? (isCurrent && player?.state === 'playing' ? 'Phát lại playlist' : 'Phát cả playlist')
+    : (isCurrent && player?.state === 'playing' ? 'Phát lại' : 'Phát ngay');
+
   useEffect(() => {
     setBusy('');
-    setCopied(false);
     setCoverBroken(false);
     setSeeking(false);
   }, [track?.id, track?.uri, track?.title]);
@@ -79,7 +105,11 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
     if (!uri || busy) return;
     setBusy('play');
     try {
-      await onPlayNow(uri, track);
+      if (track?.isPlaylist && track?.playlistId && onPlayPlaylist) {
+        await onPlayPlaylist(track);
+      } else {
+        await onPlayNow(uri, track);
+      }
     } catch (err) {
       notify?.(err?.message || 'Không thể phát bài hát.', 'error');
     } finally {
@@ -96,18 +126,6 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
       notify?.(err?.message || 'Không thể thêm vào hàng đợi.', 'error');
     } finally {
       setBusy('');
-    }
-  }
-
-  async function handleCopy() {
-    if (!track?.url) return;
-    const copiedOk = await copyText(track.url);
-    if (copiedOk) {
-      setCopied(true);
-      notify?.('Đã sao chép link.', 'success');
-      setTimeout(() => setCopied(false), 2000);
-    } else {
-      notify?.('Không thể sao chép link.', 'error');
     }
   }
 
@@ -153,23 +171,12 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
             <div className="track-detail-actions">
               <button type="button" className="btn btn-primary btn-lg" onClick={handlePlay} disabled={Boolean(busy)}>
                 {busy === 'play' ? <span className="spinner spinner--dark" /> : <IconPlay size={18} />}
-                {isCurrent && player?.state === 'playing' ? 'Phát lại' : 'Phát ngay'}
+                {playLabel}
               </button>
               <button type="button" className="btn btn-secondary btn-lg" onClick={handleAdd} disabled={Boolean(busy)}>
                 {busy === 'add' ? <span className="spinner" /> : <IconPlus size={18} />}
                 Thêm vào hàng đợi
               </button>
-              {track?.url && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-icon-only track-detail-copy"
-                  onClick={handleCopy}
-                  title="Sao chép link"
-                  aria-label="Sao chép link bài hát"
-                >
-                  {copied ? <IconCheck size={18} /> : <IconCopy size={18} />}
-                </button>
-              )}
             </div>
 
             <div className={`track-detail-timeline ${timelineEnabled ? 'is-enabled' : ''}`}>
@@ -200,6 +207,61 @@ export default function TrackDetail({ track, player, onBack, onPlayNow, onAddToQ
             </div>
           </div>
         </div>
+      </section>
+
+      <section className="track-detail-queue" aria-label="Hàng đợi và bài tiếp theo">
+        <div className="track-detail-queue-head">
+          <div>
+            <div className="eyebrow"><IconQueue size={15} /> Hàng đợi</div>
+            <h2>Tiếp theo sẽ phát</h2>
+            <p>
+              {nextEntry
+                ? `Bài kế tiếp: ${trackTitle(nextEntry.track || {})}`
+                : (queueEntries.length ? 'Không còn bài nào sau bài đang phát.' : 'Hàng đợi đang trống.')}
+            </p>
+          </div>
+          <span className="track-detail-queue-count">{queueEntries.length} bài trong hàng đợi</span>
+        </div>
+
+        {player?.track && (
+          <div className="track-detail-queue-now">
+            <span className="track-detail-queue-now-pill">
+              <span className={`eq-bars ${player?.state === 'playing' ? 'is-playing' : ''}`} aria-hidden="true"><i /><i /><i /></span>
+              Đang phát
+            </span>
+            <QueueThumb track={player.track} />
+            <span className="track-detail-queue-copy">
+              <strong title={trackTitle(player.track)}>{trackTitle(player.track)}</strong>
+              <small title={trackArtists(player.track)}>{trackArtists(player.track)}</small>
+            </span>
+            <span className="track-detail-queue-duration">{formatMs(trackDurationMs(player.track))}</span>
+          </div>
+        )}
+
+        {upcomingEntries.length > 0 ? (
+          <ol className="track-detail-queue-list">
+            {upcomingEntries.map((entry, index) => {
+              const queuedTrack = entry.track || {};
+              const queuedTitle = trackTitle(queuedTrack);
+              const queuedArtists = trackArtists(queuedTrack);
+              return (
+                <li key={entry.tlid ?? index} className={`track-detail-queue-item ${index === 0 ? 'is-next' : ''}`}>
+                  <span className="track-detail-queue-index" aria-hidden="true">
+                    {index === 0 ? <IconPlay size={13} /> : index + 1}
+                  </span>
+                  <QueueThumb track={queuedTrack} />
+                  <span className="track-detail-queue-copy">
+                    <strong title={queuedTitle}>{queuedTitle}</strong>
+                    <small title={queuedArtists}>{index === 0 ? `Tiếp theo · ${queuedArtists}` : queuedArtists}</small>
+                  </span>
+                  <span className="track-detail-queue-duration">{formatMs(queuedTrack.length)}</span>
+                </li>
+              );
+            })}
+          </ol>
+        ) : (
+          <p className="track-detail-queue-empty">Không còn bài nào tiếp theo trong hàng đợi.</p>
+        )}
       </section>
     </div>
   );

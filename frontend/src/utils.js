@@ -93,10 +93,38 @@ export function selectElementText(element) {
   }
 }
 
+export function youtubeIdFromUri(uri) {
+  if (typeof uri !== 'string' || !uri.startsWith('youtube:video')) return null;
+  const base = uri.split('?')[0];
+  const match = /^youtube:video(?::([A-Za-z0-9_-]{11})|\/.+\.([A-Za-z0-9_-]{11}))$/.exec(base);
+  return match?.[1] || match?.[2] || null;
+}
+
+export function sameTrackUri(a, b) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const idA = youtubeIdFromUri(a);
+  const idB = youtubeIdFromUri(b);
+  return Boolean(idA && idB && idA === idB);
+}
+
 export function youtubeVideoUri(item) {
   const id = item?.id;
   const title = (item?.title || 'YouTube').replace(/\s+/g, ' ').trim().slice(0, 140) || 'YouTube';
-  return `youtube:video/${encodeURIComponent(title)}.${id}`;
+  const params = new URLSearchParams();
+  const durationSeconds = Number.isFinite(item?.durationSeconds)
+    ? item.durationSeconds
+    : (Number.isFinite(item?.length) ? Math.round(item.length / 1000) : null);
+  if (Number.isFinite(durationSeconds) && durationSeconds > 0) {
+    params.set('length', String(Math.round(durationSeconds * 1000)));
+  }
+  const artists = Array.isArray(item?.artists)
+    ? item.artists.map(artist => (typeof artist === 'string' ? artist : artist?.name || '')).filter(Boolean)
+    : [];
+  const artistText = artists.join(', ').replace(/\s+/g, ' ').trim().slice(0, 200);
+  if (artistText) params.set('artist', artistText);
+  const query = params.toString();
+  return `youtube:video/${encodeURIComponent(title)}.${id}${query ? '?' + query : ''}`;
 }
 
 function base64UrlEncode(value) {

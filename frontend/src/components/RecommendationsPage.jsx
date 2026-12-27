@@ -108,7 +108,7 @@ function RecCard({ item, sectionId, busyKey, onAction, onOpenDetail }) {
   );
 }
 
-export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, onOpenDetail }) {
+export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, onPlayPlaylist, onOpenDetail }) {
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -277,8 +277,12 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
     setBusyKey(key);
     try {
       const uri = youtubeVideoUri(item);
-      if (action === 'play') await onPlayNow(uri, item);
-      else await onAddToQueue(uri);
+      if (action === 'play') {
+        if (item.isPlaylist && item.playlistId && onPlayPlaylist) await onPlayPlaylist(item);
+        else await onPlayNow(uri, item);
+      } else {
+        await onAddToQueue(uri);
+      }
     } catch (err) {
       notify(err?.message || 'Thao tác phát nhạc thất bại.', 'error');
     } finally {
