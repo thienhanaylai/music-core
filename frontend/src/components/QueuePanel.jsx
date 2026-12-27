@@ -18,7 +18,6 @@ export default function QueuePanel({ queue, player, options, onPlay, onRemove, o
           <span className="panel-icon"><IconQueue size={18} /></span>
           <div>
             <h2 id={titleId}>Hàng đợi</h2>
-            <p>{queue.length > 0 ? `${queue.length} bài trong hàng đợi` : 'Chưa có bài nào'}</p>
           </div>
         </div>
         <button

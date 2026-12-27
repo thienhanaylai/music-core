@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
 import { formatClock, mediaUri, copyText } from '../utils';
-import { QUICK_SEARCHES, matchCuratedSuggestions } from '../tastes';
-import { IconSearch, IconClose, IconCopy, IconYoutube, IconSoundCloud, IconMusic, IconSpark, IconPlay, IconPlus, IconLink } from '../icons';
+import { matchCuratedSuggestions } from '../tastes';
+import { IconSearch, IconClose, IconCopy, IconYoutube, IconSoundCloud, IconMusic, IconPlay, IconPlus, IconLink } from '../icons';
 
 const SEARCH_SOURCES = [
   { id: 'youtube', label: 'YouTube', Icon: IconYoutube },
@@ -46,8 +46,6 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
   const [source, setSource] = useState('youtube');
   const [searchedSource, setSearchedSource] = useState('youtube');
   const [searchedQuery, setSearchedQuery] = useState('');
-  const [cache, setCache] = useState('');
-  const [elapsedMs, setElapsedMs] = useState(null);
   const [nextCursor, setNextCursor] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -120,8 +118,6 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
       const next = typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
       setNextCursor(next);
       setHasMore(Boolean(data?.hasMore && next));
-      setCache(data?.cache || '');
-      setElapsedMs(data?.elapsedMs ?? null);
       setSearchedQuery(term);
       setSearchedSource(activeSource);
       onSearched?.(term, activeSource);
@@ -169,8 +165,6 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
       const next = typeof data?.nextCursor === 'string' && data.nextCursor ? data.nextCursor : null;
       setNextCursor(next);
       setHasMore(Boolean(data?.hasMore && next));
-      setCache(data?.cache || '');
-      setElapsedMs(data?.elapsedMs ?? null);
     } catch (err) {
       if (err?.name === 'AbortError') return;
       notify(err?.message || 'Không tải thêm được kết quả.', 'error');
@@ -306,8 +300,6 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
     setSearchedQuery('');
     setSearchedSource(source);
     setError('');
-    setCache('');
-    setElapsedMs(null);
     setNextCursor(null);
     setHasMore(false);
     setLoadingMore(false);
@@ -417,38 +409,15 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
           </ul>,
           document.body
         )}
-        <div className="quick-searches">
-          <span className="quick-label"><IconSpark size={14} /> Gu nhạc của bạn</span>
-          {QUICK_SEARCHES.map(item => (
-            <button
-              key={item.query}
-              type="button"
-              className="chip"
-              onClick={() => { setQuery(item.query); runSearch(item.query, source); }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="play-url-panel" aria-label="Phát nhạc từ URL">
-        <div className="play-url-head">
-          <div>
-            <div className="eyebrow"><IconLink size={15} /> Phát nhạc từ URL</div>
-            <h2>Dán link YouTube hoặc SoundCloud để phát ngay</h2>
-            <p>Hỗ trợ video/playlist YouTube (youtube.com, youtu.be, music.youtube.com) và link bài hát SoundCloud.</p>
-          </div>
-        </div>
-        <form className="play-url-form" onSubmit={handleUrlSubmit} role="search">
-          <div className="play-url-field">
-            <IconLink size={18} className="play-url-icon" />
+        <form className="search-url-form" onSubmit={handleUrlSubmit} role="search">
+          <div className="search-url-field">
+            <IconLink size={18} className="search-url-icon" />
             <input
               type="text"
               inputMode="url"
               value={urlInput}
               onChange={event => { setUrlInput(event.target.value); setUrlError(''); }}
-              placeholder="https://www.youtube.com/watch?v=… hoặc https://soundcloud.com/…"
+              placeholder="Hoặc dán link YouTube / SoundCloud để phát từ URL…"
               aria-label="Nhập link nhạc cần phát"
               autoComplete="off"
               spellCheck="false"
@@ -464,8 +433,8 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
               </button>
             )}
           </div>
-          <button type="submit" className="btn btn-primary btn-lg" disabled={urlBusy || !urlInput.trim()}>
-            {urlBusy ? <span className="spinner spinner--dark" /> : <IconPlay size={18} />}
+          <button type="submit" className="btn btn-secondary btn-lg" disabled={urlBusy || !urlInput.trim()}>
+            {urlBusy ? <span className="spinner" /> : <IconPlay size={18} />}
             {urlBusy ? 'Đang phát…' : 'Phát từ URL'}
           </button>
         </form>
@@ -490,14 +459,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
 
       {!loading && hasSearched && !error && (
         <div className="result-header">
-          <div>
-            <h2>Kết quả {searchedSource === 'soundcloud' ? 'trên SoundCloud ' : ''}cho “{searchedQuery}”</h2>
-            <p>{items.length} bài hát / video{hasMore ? ' · cuộn xuống để tải thêm' : ''}</p>
-          </div>
-          <div className="result-badges">
-            {cache && <span className={`badge ${cache === 'HIT' ? 'badge--success' : 'badge--muted'}`}>Cache {cache}</span>}
-            {Number.isFinite(elapsedMs) && <span className="badge badge--muted">{Math.round(elapsedMs)} ms</span>}
-          </div>
+          <h2>Kết quả {searchedSource === 'soundcloud' ? 'trên SoundCloud ' : ''}cho “{searchedQuery}”</h2>
         </div>
       )}
 

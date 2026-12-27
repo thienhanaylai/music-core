@@ -538,7 +538,6 @@ export default function App() {
           <IconLogo size={40} className="brand-logo" />
           <div className="brand-text">
             <h1>Pao Music</h1>
-            <span>Tìm kiếm YouTube &amp; phát nhạc qua loa server</span>
           </div>
         </div>
         <HeaderSearch onSearch={handleHeaderSearch} searchHistory={history.searches} />

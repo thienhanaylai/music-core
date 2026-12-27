@@ -112,8 +112,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
   const [sections, setSections] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [cache, setCache] = useState('');
-  const [elapsedMs, setElapsedMs] = useState(null);
   const [loadingSection, setLoadingSection] = useState('');
   const [sectionErrors, setSectionErrors] = useState({});
   const [busyKey, setBusyKey] = useState('');
@@ -155,8 +153,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
     try {
       const data = await api('/recommendations');
       setSections(Array.isArray(data?.sections) ? data.sections : []);
-      setCache(data?.cache || '');
-      setElapsedMs(data?.elapsedMs ?? null);
     } catch (err) {
       setError(err?.message || 'Không tải được đề xuất lúc này.');
       setSections([]);
@@ -290,8 +286,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
     }
   }
 
-  const totalItems = sections.reduce((sum, s) => sum + (s.items?.length || 0), 0);
-
   return (
     <div className="view-stack">
       <section className="page-hero rec-hero">
@@ -314,11 +308,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
           <button type="button" className="btn btn-secondary" onClick={load} disabled={loading}>
             <IconRefresh size={16} /> {loading ? 'Đang tải…' : 'Tải lại đề xuất'}
           </button>
-          <div className="result-badges">
-            {totalItems > 0 && <span className="badge badge--muted">{totalItems} gợi ý</span>}
-            {cache && <span className={`badge ${cache === 'HIT' ? 'badge--success' : 'badge--muted'}`}>Cache {cache}</span>}
-            {Number.isFinite(elapsedMs) && <span className="badge badge--muted">{Math.round(elapsedMs)} ms</span>}
-          </div>
         </div>
         {sections.some(section => section.source === 'interest') && (
           <div className="rec-taste-nav" aria-label="Mục đề xuất theo gu nhạc">
@@ -383,14 +372,6 @@ export default function RecommendationsPage({ notify, onPlayNow, onAddToQueue, o
                   {section.source === 'home' && <IconYoutube size={17} />}
                   {section.title}
                 </h2>
-                <p>
-                  {section.source === 'personal'
-                    ? 'Cá nhân hoá theo tài khoản Gmail đã kết nối'
-                    : section.source === 'interest'
-                      ? (section.description || 'Theo gu nhạc của bạn')
-                      : (section.source === 'explore' ? 'Xu hướng & mới trên YouTube Music' : 'Gợi ý từ YouTube Music')}
-                  {' · '}{section.items.length} bài
-                </p>
               </div>
               <button
                 type="button"
