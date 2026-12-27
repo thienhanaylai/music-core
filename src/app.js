@@ -295,6 +295,34 @@ export function createApp({ config, search, soundcloudSearch, mopidy, eq, events
       first: items[0] || null
     };
   });
+  app.get('/api/v1/playlists/:playlistId', {
+    schema: {
+      params: {
+        type: 'object',
+        required: ['playlistId'],
+        properties: { playlistId: { type: 'string', minLength: 6, maxLength: 80 } }
+      },
+      querystring: {
+        type: 'object',
+        required: ['videoId'],
+        properties: {
+          videoId: { type: 'string', pattern: '^[A-Za-z0-9_-]{11}$' },
+          params: { type: 'string', maxLength: 200 }
+        },
+        additionalProperties: false
+      }
+    }
+  }, async request => {
+    const result = await search.playlist(request.params.playlistId, request.query.videoId, request.query.params ?? null);
+    const items = Array.isArray(result?.items) ? result.items : [];
+    if (items.length === 0) throw new AppError(404, 'PLAYLIST_EMPTY', 'Playlist này không có bài hát khả dụng.');
+    return {
+      playlistId: result.playlistId || request.params.playlistId,
+      items,
+      count: items.length,
+      cache: result.cache || 'MISS'
+    };
+  });
   for (const verb of ['pause', 'resume', 'stop', 'next', 'previous']) {
     app.post('/api/v1/player/' + verb, () => mopidy.rpc('core.playback.' + verb));
   }

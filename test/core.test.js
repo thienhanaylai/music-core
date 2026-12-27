@@ -446,6 +446,11 @@ test('HTTP integration: search, suggest, queue, controls, options and validation
   const fallbackAdd = calls.filter(call => call.method === 'core.tracklist.add').at(-1);
   assert.equal(fallbackAdd.params.uris.length,1);
   assert.match(fallbackAdd.params.uris[0],/qrstuvwxyz0$/);
+  const playlistInfo = await request('/api/v1/playlists/RDabcdefghijk?videoId=abcdefghijk&params=OALAAQE%3D');
+  assert.equal(playlistInfo.statusCode,200);
+  assert.equal(playlistInfo.json().count,2);
+  assert.deepEqual(playlistInfo.json().items.map(item => item.id),['abcdefghijk','lmnopqrstuv']);
+  assert.equal((await request('/api/v1/playlists/RDabcdefghijk?videoId=bad')).statusCode,400);
   assert.equal((await write('DELETE','/api/v1/queue/12')).statusCode,200);
   assert.deepEqual(calls.at(-1).params,{criteria:{tlid:[12]}});
   const options = await request('/api/v1/queue/options');
