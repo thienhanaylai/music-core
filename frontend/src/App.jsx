@@ -586,7 +586,7 @@ export default function App() {
               <span className="nav-icon"><IconYoutube size={20} /></span>
               <span className="nav-copy">
                 <strong>Khám phá</strong>
-                <small>Tìm nhạc YouTube Music</small>
+                <small>Tìm nhạc YouTube</small>
               </span>
             </button>
             <button

@@ -590,7 +590,7 @@ export default function SearchPage({ notify, onPlayNow, onAddToQueue, onPlayUrl,
         <section className="empty-state">
           <div className="empty-art"><IconMusic size={34} /></div>
           <h2>Bắt đầu tìm nhạc</h2>
-          <p>Nhập tên bài hát hoặc nghệ sĩ ở ô tìm kiếm phía trên. Kết quả {source === 'soundcloud' ? 'SoundCloud' : 'YouTube Music'} sẽ hiển thị dạng danh sách gọn, dễ chọn.</p>
+          <p>Nhập tên bài hát hoặc nghệ sĩ ở ô tìm kiếm phía trên. Kết quả {source === 'soundcloud' ? 'SoundCloud' : 'YouTube'} sẽ hiển thị dạng danh sách gọn, dễ chọn.</p>
         </section>
       )}
 
