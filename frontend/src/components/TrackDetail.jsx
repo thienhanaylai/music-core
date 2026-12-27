@@ -294,7 +294,7 @@ export default function TrackDetail({ track, player, queue = [], onBack, onPlayN
           {!playlistLoading && !playlistError && playlistItems.length > 0 && (
             <ol className="track-detail-queue-list track-detail-playlist-list">
               {playlistItems.map((item, index) => {
-                const itemTitle = trackTitle(item);
+                const itemTitle = item.title || item.name || 'Không rõ tên bài';
                 const itemArtists = trackArtists(item);
                 return (
                   <li key={item.id || index} className={`track-detail-queue-item ${index === 0 ? 'is-next' : ''}`}>
